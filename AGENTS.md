@@ -32,6 +32,20 @@ These rules apply to every teammate and every coding agent (Claude Code, Cursor,
 - Security reports live in `.genesis/security-reports/` and are committed for the whole team. `blue-team.md` maps findings to issues #20–#33. Update it in the same PR whenever a finding is fixed, deferred or newly found.
 - Hackathon defense rules (service level, rate limits, guest versus signed-in chat, detection) are in [docs/HACKATHON.md](docs/HACKATHON.md#defense-implications-for-raksha-bank). Every hardening change follows them.
 
+## Working with other agents
+
+Codex, Claude Code, Cursor and human teammates may work in this repository at the same time. These rules come from teammate PR #10 and stop agents from overwriting each other's work.
+
+- **One issue, one owner.** Claim an issue before starting by commenting on it with the agent's name and branch. Do not pick up an issue another agent has claimed unless the owner reassigns it.
+- **One checkout per agent.** Only one agent works in the main checkout. Any other agent creates its own worktree, for example `git worktree add .claude/worktrees/<topic> -b <branch> origin/main`. Add `.claude/worktrees/` to `.git/info/exclude`.
+- **Never touch another agent's uncommitted work.** Before editing, run `git status` and `git worktree list`, and check open branches and pull requests. If another agent has a file modified or claimed, report the needed change on its issue or pull request instead.
+- **No destructive Git on shared state.** Do not run `git stash`, `git reset --hard`, `git checkout -- <file>` or `git clean` in a checkout you do not own. A pushed branch belongs to the agent that created it.
+- **Single owner for hotspot files.** Only one active branch at a time edits `backend/raksha/main.py`, `backend/raksha/domain.py`, `backend/raksha/chat.py`, `frontend/src/App.tsx` or `contracts/api.ts`. Other work that needs them waits or is split into a follow-up issue.
+- **Hand off through the pull request.** Commit small steps, push, and open a draft pull request early. Write the verified result and anything left unverified in the PR body.
+- **Review is read-only.** An agent reviewing another agent's pull request reports findings and does not push to that branch.
+- **Integrate in order.** The pull request merged second rebases onto `main` and reruns all checks before merging.
+- **Keep private material out.** Organizer PDFs, the team sheet, `private/` and `.env` stay untracked. Stage files by name, never with `git add -A` or `git add .`.
+
 ## Delivery
 
 File one GitHub issue before implementing a new request. Record problem, smallest slice, acceptance, non-goals, and Do now, Defer, or Won't do. Begin after owner acceptance. Use Todo, In Progress, Done on a configured board.
