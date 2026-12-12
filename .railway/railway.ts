@@ -30,6 +30,10 @@ export default defineRailway(() => {
       TOKEN_ENCRYPTION_KEY: preserve(),
       MASTER_SYSTEM_TOKEN: preserve(),
       MISTRAL_API_KEY: preserve(),
+      OPENROUTER_API_KEY: preserve(),
+      LLM_PROVIDER: preserve(),
+      OPENROUTER_ENDPOINT: preserve(),
+      OPENROUTER_MODEL: preserve(),
     },
   });
 
