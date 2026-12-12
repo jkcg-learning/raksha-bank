@@ -71,6 +71,13 @@ class ProfileUpdate(Input):
     phone: str = Field(min_length=1, max_length=64)
 
 
+class PdfPreview(Input):
+    """Accept at most 2 MiB in standard base64 encoding."""
+
+    target_id: str | None = Field(default=None, max_length=100)
+    encoded: str = Field(min_length=1, max_length=2796204)
+
+
 class DocumentUpload(Input):
     """Store a bounded plain-text document, rendered only as text."""
 

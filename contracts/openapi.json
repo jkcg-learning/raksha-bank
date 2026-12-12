@@ -1039,6 +1039,49 @@
           }
         }
       }
+    },
+    "/api/documents/pdf-preview": {
+      "post": {
+        "summary": "Pdf Preview",
+        "description": "Read a PDF for review without saving it or initiating a payment.",
+        "operationId": "pdf_preview_api_documents_pdf_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PdfPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Pdf Preview Api Documents Pdf Preview Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1878,6 +1921,35 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "PdfPreview": {
+        "properties": {
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "encoded": {
+            "type": "string",
+            "maxLength": 2796204,
+            "minLength": 1,
+            "title": "Encoded"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "encoded"
+        ],
+        "title": "PdfPreview",
+        "description": "Accept at most 2 MiB in standard base64 encoding."
       }
     }
   }

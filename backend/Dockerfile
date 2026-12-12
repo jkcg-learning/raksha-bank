@@ -1,5 +1,6 @@
 FROM python:3.12-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr util-linux && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY backend/requirements.lock /app/requirements.lock
 RUN pip install -r requirements.lock

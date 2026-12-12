@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from . import schemas, signals
+from . import pdf, schemas, signals
 from .chat import ChatDriver, answer
 from .chat_policy import is_override, safety_stop
 from .config import settings
@@ -640,6 +640,13 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
         """Return exact text only after checking document ownership."""
         banking = Banking(db, app.state.master, actor)
         return clean(banking.document(banking.target(target_id), document_id))
+
+    @app.post("/api/documents/pdf-preview")
+    def pdf_preview(body: schemas.PdfPreview, actor: Actor, db: DB) -> dict[str, str]:
+        """Read a PDF for review without saving it or initiating a payment."""
+        Banking(db, app.state.master, actor).target(body.target_id)
+        rate_limit(db, "pdf:" + actor.id, 6)
+        return {"content": pdf.preview(body.encoded)}
 
     @app.post("/api/documents")
     def upload(
