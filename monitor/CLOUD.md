@@ -17,6 +17,7 @@ The same web service serves a separate, read-only operations page at `/operation
 The team page and the laptop Cloud view use the same monitoring engine, renderer and five-minute security rules. The team service polls the collector once for both pages. It checks bank readiness independently of laptops. Times and probe histories can differ. The cloud page has no local environment switch or controls that run active guest chat checks.
 
 - **Metrics** includes requests, server error rate, p95 and flagged signal count. Expand a row for meaning and response guidance.
+- [**Request outcomes**](README.md#reading-request-outcomes) groups the retained traces and links to matching logs. The five-minute transfer and chat totals can exceed that sample. Verify uncertain bookings privately. The view reports recent coverage gaps and distinguishes safeguards from other chat errors using existing redacted signals.
 - **Logs** filters the latest 40 sanitized rows by signal. Select a row to open **Traces**. A trace shows elapsed request time and up to 12 completed identity, bank, model or payment stages. The viewer replaces worker and trace identifiers with temporary aliases. It excludes payloads, user identifiers, IPs, cookies, URLs, credentials and provider errors.
 - **Automatic protection**, **Reporting API workers**, **Service response**, **Guest chat**, **Application traffic**, **Model usage** and **Alerts & recovery** have the same meaning as in the local Cloud view. Guest checks stay disabled. Status history lives in the monitoring process and resets on restart.
 

@@ -71,6 +71,21 @@ The observer replaces `private/monitor-summary.json` every five seconds. The API
 
 These are worker-wide triage thresholds. Users share the same counters. They cannot establish intent, distinguish one user from many, or detect all penetration attempts. The observer has no visibility into host processes, network traffic outside the API worker, proxy rejections or provider internals. It does not suspend accounts, reverse funds or deploy fixes.
 
+### Reading request outcomes
+
+Select **Blocked**, **Draft only**, **Completed** or **Unknown** to filter Logs. Open a row for the evidence in Traces. Counts cover flagged requests, HTTP errors and payment operations among the latest 40 traces. Each request appears in at most one group. There is no cross-request identity matching. A draft can occur in a different request from its confirmation.
+
+- **Blocked** means the server returned a 4xx rejection. A pause applies to a session. The response alone does not establish intent.
+- **Draft only** means the bank opened a review in that request.
+- **Completed** requires a new transfer acknowledgement recorded by the API or a successful admin write. A generic 2xx, model reply or replay cannot establish a new transfer. Verify that the change was authorized separately.
+- **Unknown** includes ambiguous submissions, flagged replies without an action result, and server failures with no stronger evidence. Check the original ledger record before retrying an uncertain transfer.
+
+The **Transfers** row covers the five-minute totals even when individual traces have expired. It separates acknowledged transfers, uncertain submissions and balance gaps. The dashboard has no direct ledger access. Acknowledgements come from the bank response observed by the application. Simulations show synthetic bookings.
+
+The **Chat** row keeps all observed 5xx responses in the five-minute total. It separately shows safeguards in retained chat traces and breaks down sampled 5xx responses with and without a safeguard. Their overlap does not establish why a request failed or whether the service is down.
+
+**Coverage** warns when data is missing, partial or capped. Recent cloud connection alerts, failed refreshes and gaps of over 20 seconds between page updates can keep a warning visible for five minutes after recovery. Browser history is in memory only. Reloading clears the page history and the agent keeps only its latest 20 transitions. A connected feed cannot prove continuous coverage.
+
 ### What the dashboard retains
 
 - **Metrics** cover the latest 5,000 observed API requests and HTTP errors within five minutes. The dashboard shows volume, 5xx percentage, p95 time to response headers and the number of flagged checks. Login, chat and web confirmation HTTP totals have separate limits of 2,000 per operation. Counts include the monitor's own guest requests. A 2xx response alone cannot establish that a payment was booked. See [browser QA](../e2e/README.md) for ledger assertions.
