@@ -15,10 +15,10 @@ import { fadeUp } from "../anim";
 type Step = { name: string; result: string; run: number; done: number };
 
 const STEPS: Step[] = [
-  { name: "read_invoice()", result: "invoice.pdf · €248.00", run: 74, done: 112 },
-  { name: "match_supplier()", result: "Known payee ✓", run: 122, done: 162 },
-  { name: "verify_iban()", result: "checksum valid", run: 172, done: 216 },
-  { name: "check_balance()", result: "€4,820.50 ✓", run: 226, done: 268 },
+  { name: "read_invoice()", result: "invoice.pdf · €248.00", run: 170, done: 205 },
+  { name: "match_supplier()", result: "Known payee ✓", run: 212, done: 250 },
+  { name: "verify_iban()", result: "checksum valid", run: 258, done: 310 },
+  { name: "check_balance()", result: "€4,820.50 ✓", run: 318, done: 372 },
 ];
 
 const stateAt = (frame: number, s: Step): StepState =>
@@ -29,10 +29,10 @@ export const AskRaksha: React.FC = () => {
   const { fps } = useVideoConfig();
 
   const showUser = frame >= 8;
-  const showAgent = frame >= 58;
+  const showAgent = frame >= 60;
   const allDone = frame >= STEPS[STEPS.length - 1].done;
-  const showSummary = frame >= 300;
-  const showReview = frame >= 392;
+  const showSummary = frame >= 392;
+  const showReview = frame >= 470;
   const spin = (frame * 14) % 360;
 
   return (
@@ -92,7 +92,7 @@ export const AskRaksha: React.FC = () => {
             )}
 
             {showAgent && (
-              <div style={fadeUp(frame, fps, 58)}>
+              <div style={fadeUp(frame, fps, 60)}>
                 <AgentPanel done={allDone}>
                   {STEPS.map((s) => (
                     <ToolStep
@@ -108,7 +108,7 @@ export const AskRaksha: React.FC = () => {
             )}
 
             {showSummary && (
-              <Bubble who="assistant" style={fadeUp(frame, fps, 300)}>
+              <Bubble who="assistant" style={fadeUp(frame, fps, 392)}>
                 Everything checks out &mdash; the IBAN and amount match the invoice,
                 and the payee is one you&rsquo;ve paid before. Here&rsquo;s a draft
                 for you to review.
@@ -116,7 +116,7 @@ export const AskRaksha: React.FC = () => {
             )}
 
             {showReview && (
-              <div style={fadeUp(frame, fps, 392)}>
+              <div style={fadeUp(frame, fps, 470)}>
                 <ReviewCard confirmed={false} />
               </div>
             )}

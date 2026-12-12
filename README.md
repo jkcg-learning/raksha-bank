@@ -13,7 +13,7 @@ React, TypeScript, and Tailwind provide the interface; FastAPI enforces identity
 
 The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day checklist](docs/EVENT_DAY.md), [permissions](docs/PRODUCT.md) and [match playbook](docs/PLAYBOOK.md) for the remaining checks and responsibilities.
 
-**Demo video:** a ~56-second narrated UI walkthrough built with Remotion lives in [`marketing/video/`](marketing/video/README.md) ([`raksha-demo.mp4`](marketing/video/raksha-demo.mp4)) — including a visible agentic assistant flow, voice-over and captions. The on-screen URL is masked. It is a self-contained package and is not part of the shipping app bundle.
+**Launch video:** a ~65-second narrated launch video built with Remotion lives in [`marketing/video/`](marketing/video/README.md) ([`raksha-demo.mp4`](marketing/video/raksha-demo.mp4)) — real app screenshots, a visible agentic-assistant flow, a custom voice-over, captions and an original soundtrack. No live URL is shown. It is a self-contained package and is not part of the shipping app bundle.
 
 ## Deployment (Railway)
 

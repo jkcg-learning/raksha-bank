@@ -5,8 +5,8 @@
   "scenes": [
     {
       "id": "hook",
-      "frames": 290,
-      "voFrames": 259,
+      "frames": 356,
+      "voFrames": 326,
       "captions": [
         "Meet Raksha Bank — a virtual banking experience for the Paris AI Hackathon.",
         "Designed around one idea: a little more peace of mind."
@@ -14,8 +14,8 @@
     },
     {
       "id": "promise",
-      "frames": 250,
-      "voFrames": 220,
+      "frames": 295,
+      "voFrames": 265,
       "captions": [
         "Everyday banking in one calm, clear space —",
         "paired with an AI assistant that helps you decide before you act."
@@ -23,8 +23,8 @@
     },
     {
       "id": "dashboard",
-      "frames": 270,
-      "voFrames": 240,
+      "frames": 295,
+      "voFrames": 265,
       "captions": [
         "Your dashboard: balance, quick actions, and recent activity at a glance.",
         "Clean, readable, and always up to date."
@@ -32,8 +32,8 @@
     },
     {
       "id": "askRaksha",
-      "frames": 500,
-      "voFrames": 471,
+      "frames": 584,
+      "voFrames": 554,
       "captions": [
         "The heart of Raksha is its assistant.",
         "Ask it to pay an invoice — and it works like an agent.",
@@ -43,8 +43,8 @@
     },
     {
       "id": "confirm",
-      "frames": 225,
-      "voFrames": 192,
+      "frames": 250,
+      "voFrames": 220,
       "captions": [
         "Nothing moves on its own.",
         "You check the recipient and the amount —",
@@ -53,8 +53,8 @@
     },
     {
       "id": "outro",
-      "frames": 210,
-      "voFrames": 174,
+      "frames": 243,
+      "voFrames": 213,
       "captions": [
         "Raksha Bank — less friction, more living.",
         "Safe, simple, and always your decision."

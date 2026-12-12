@@ -82,20 +82,7 @@ export const Outro: React.FC = () => {
 
         <div
           style={{
-            marginTop: 30,
-            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-            fontSize: 19,
-            color: "#b1c8b3",
-            letterSpacing: "0.3px",
-            ...fadeUp(frame, fps, 28),
-          }}
-        >
-          app.raksha.bank
-        </div>
-
-        <div
-          style={{
-            marginTop: 46,
+            marginTop: 54,
             fontFamily: sans,
             fontSize: 14,
             letterSpacing: "1.4px",

@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill } from "remotion";
+import { AbsoluteFill, Audio, staticFile, interpolate } from "remotion";
 import { TransitionSeries, linearTiming } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
 import { Hook } from "./scenes/Hook";
@@ -31,6 +31,19 @@ const t = linearTiming({ durationInFrames: TRANSITION });
 
 export const RakshaDemo: React.FC = () => (
   <AbsoluteFill style={{ background: color.bg }}>
+    {/* Original ambient BGM bed, ducked under the voice-over and faded at the ends. */}
+    <Audio
+      src={staticFile("audio/bgm.mp3")}
+      volume={(f) =>
+        interpolate(
+          f,
+          [0, 40, DEMO_DURATION - 40, DEMO_DURATION],
+          [0, 0.5, 0.5, 0],
+          { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+        )
+      }
+    />
+
     <TransitionSeries>
       <TransitionSeries.Sequence durationInFrames={dur("hook")}>
         <Hook />

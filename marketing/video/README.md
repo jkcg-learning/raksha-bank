@@ -1,38 +1,45 @@
-# Raksha Bank — demo video
+# Raksha Bank — launch video
 
-A ~28-second UI demo of [Raksha Bank](https://raksha-bank-production.up.railway.app/),
-built with [Remotion](https://remotion.dev). This is a **dedicated, self-contained
-package** — it is not part of the shipping frontend bundle and has no effect on the
-deployed app.
+A ~65-second launch/demo video of Raksha Bank, built with
+[Remotion](https://remotion.dev). It pairs **real screenshots of the running app**
+with motion-graphics scenes, a narrated **voice-over**, **captions**, and an
+original ambient **soundtrack**. This is a **dedicated, self-contained package** —
+it is not part of the shipping frontend bundle and has no effect on the deployed app.
 
 | | |
 | --- | --- |
-| Output | [`raksha-demo.mp4`](raksha-demo.mp4) — 1920×1080, 30 fps, H.264 + AAC, ~56 s |
+| Output | [`raksha-demo.mp4`](raksha-demo.mp4) — 1920×1080, 30 fps, H.264 + AAC, ~65 s |
 | Poster | [`poster.png`](poster.png) |
 | Captions | [`public/captions/raksha-demo.srt`](public/captions/raksha-demo.srt) (also burned into the video) |
 | Voice-over | [`public/vo/`](public/vo/) (one clip per scene) |
+| Music | [`public/audio/bgm.mp3`](public/audio/bgm.mp3) (original, synthesized) |
+| Screens | [`public/shots/`](public/shots/) (real UI captures) |
 | Composition | `RakshaDemo` (`src/RakshaDemo.tsx`) |
 
 ![poster](poster.png)
 
-The on-screen address is a **masked placeholder** (`app.raksha.bank`), not the real
-deployment host — so the public demo does not advertise a live target.
+**No live URL is shown.** The product screens are real captures framed in a browser
+chrome whose address bar is **masked** (lock + dots), and the outro shows no domain —
+so the video never advertises the live deployment host.
 
 ## Story
 
 Problem → product → one real task → outcome → call to action:
 
 1. **Hook** — "A little more peace of mind."
-2. **Thoughtful banking** — the three product promises.
-3. **Dashboard** — the overview: balance, quick actions, recent activity.
-4. **Ask Raksha** — the assistant runs as a **visible agent**: it thinks, then calls
+2. **The landing** — a real capture of the app's landing page.
+3. **The dashboard** — a real capture: balance, quick actions, recent activity.
+4. **Ask Raksha** — the assistant shown as a **visible agent**: it thinks, then calls
    tools (`read_invoice`, `match_supplier`, `verify_iban`, `check_balance`) with live
-   running → done status, summarises, and drafts a payment.
-5. **One final check** — the explicit confirm step ("a transfer only goes ahead when *you* confirm").
-6. **Less friction. More living.** — the masked URL and CTA.
+   running → done status, summarises, and drafts a payment. (This scene is a faithful
+   **recreation** of the chat UI — the agent's thinking/tool-calling is mimicked for
+   the demo; everything else is a real screenshot.)
+5. **One final check** — a real capture of the transfer **confirm** step.
+6. **Less friction. More living.** — brand close + CTA (no URL).
 
-A **voice-over** narrates the flow (one clip per scene) and **captions** are burned
-into the video and shipped as an `.srt`.
+A **voice-over** narrates the flow (one clip per scene), **captions** are burned in
+and shipped as an `.srt`, and an original ambient **soundtrack** sits under the
+narration.
 
 ## Run it
 
@@ -44,46 +51,63 @@ npm run compositions   # list compositions
 npm run still          # a single frame -> out/frame.png
 npm run render         # full video -> out/raksha-demo.mp4
 npm run typecheck
-npm run voiceover      # regenerate public/vo/*.mp3  (macOS `say` + ffmpeg)
+npm run voiceover      # regenerate public/vo/*.mp3  (Phonon TTS, custom voice)
 npm run captions       # regenerate public/captions/raksha-demo.srt
 ```
 
-### Voice-over & captions
+### Voice-over (custom voice via Gradium Phonon)
 
-- Narration is generated locally with macOS `say` (a synthetic system voice — no
-  cloning) and encoded to MP3 with ffmpeg; see `scripts/make-voiceover.sh`. Swap in
-  a higher-quality or different voice via `VOICE=... RATE=... npm run voiceover`.
+- Narration is synthesized with **Gradium Phonon** (`gradium/phonon-31m-en` — public,
+  Apache-2.0, on-device, English) through the `ptts` engine, using a custom voice
+  **embedding** (`.safetensors`, a single `speaker_wavs[1,512,125]` tensor created in
+  Gradium Studio). See `scripts/make-voiceover.sh`.
+- The voice embedding is **not committed** (it is a reusable voice identity). Supply
+  its path to regenerate:
+  `VOICE_SAFETENSORS=/path/to/voice.safetensors npm run voiceover`.
+- `phonon-31m-en` is public and needs no Hugging Face token. (The higher-quality
+  `phonon-40m-en` is gated and would require accepting its terms + an `HF_TOKEN`.)
+
+### Timing & captions stay in sync
+
 - Scene order, per-scene frame lengths, voice-over lengths and caption text live in
   one place, `src/timeline.json`. Both the video (`src/captions.ts`) and the `.srt`
   generator (`scripts/make-captions.mjs`) derive their timings from it, so they never
   drift. If you re-record narration and a clip's length changes, update its `voFrames`
   (and, if needed, `frames`) in `timeline.json`, then `npm run captions`.
 
-A render still (frame 300) or draft can be produced with the Remotion CLI directly,
-e.g. `npx remotion still src/index.ts RakshaDemo out/f.png --frame=300`.
+### Soundtrack
+
+- `public/audio/bgm.mp3` is an **original** ambient pad (I–vi–IV–V in A major)
+  synthesized locally with `sox` + `ffmpeg` — no third-party music, no licensing. It
+  is ducked under the narration and faded at both ends in `src/RakshaDemo.tsx`.
+
+### Screens
+
+- `public/shots/*.png` are **real captures of the running frontend**, taken by
+  serving the production build and intercepting the `/api/*` calls with fictional
+  demo fixtures in a headless browser. So the UI, layout, CSS and flow are the real
+  app's — only the data is fictional, and no real customer PII is shown.
 
 ## Provenance (truthful marketing)
 
-- **Design tokens** (`src/theme.ts`) are copied verbatim from the app's
-  `frontend/src/styles.css` (greens, cream, line colors).
-- **Copy** is taken from the app's own landing, dashboard and assistant strings.
+- **Real UI**: the landing, dashboard and transfer-confirm scenes are genuine
+  screenshots of the app. The brand/hook/outro and the Ask Raksha chat are
+  motion-graphics built from the app's own design tokens and copy.
+- **Design tokens** (`src/theme.ts`) are copied verbatim from `frontend/src/styles.css`.
 - **Fonts**: Inter (the app's body face) and Gelasio (metric-compatible with the
-  Georgia display face the app uses), loaded via `@remotion/google-fonts` so renders
-  are reproducible.
+  Georgia display face the app uses), via `@remotion/google-fonts`.
 - **All figures are fictional demo data.** Raksha Bank is a virtual banking
   experience with simulated funds (Paris AI Hackathon); no real accounts, people
   or balances are shown.
-- **Voice-over** is a synthetic macOS system voice (not a cloned or real person's
-  voice).
-- **The deployment URL is masked** on screen (`app.raksha.bank`) so the demo does
-  not point viewers at the real live host.
+- **Voice-over** uses a custom Gradium Phonon voice supplied by the project owner.
+- **Soundtrack** is original (synthesized here); **no live URL** is shown.
 
 ## Notes
 
 - Animation is driven entirely by `useCurrentFrame()` (no wall-clock timers), so
   preview, seeking and render agree.
-- `node_modules/` and `out/` are gitignored; the final `raksha-demo.mp4`,
-  `poster.png`, the voice-over clips (`public/vo/`) and captions
-  (`public/captions/`) are committed so the video renders and plays from a clean
-  checkout.
+- `node_modules/`, `out/` and `dist/` are gitignored; the final `raksha-demo.mp4`,
+  `poster.png`, voice-over (`public/vo/`), captions (`public/captions/`), music
+  (`public/audio/`) and screenshots (`public/shots/`) are committed so the video
+  renders and plays from a clean checkout.
 - Remotion version is pinned (`4.0.549`) with a lockfile.
