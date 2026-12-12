@@ -60,7 +60,10 @@ def main():
                 ).to_have_text("4", timeout=12000)
                 page.get_by_role("button", name="Refresh view").click()
                 expect(page.locator("#rounds")).to_contain_text("1 / 1")
-                expect(page.locator("#signals details")).to_have_count(18)
+                expect(page.locator("#signals details")).to_have_count(21)
+                expect(page.locator("#guard-state")).to_have_text(
+                    "Monitoring", timeout=12000
+                )
                 for summary in page.locator("summary:visible").all():
                     summary.focus()
                     summary.press("Enter")

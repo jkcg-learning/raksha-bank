@@ -27,3 +27,6 @@ coverage/
 private/
 # Also cover fresh downloads and numbered copies outside private/
 Paris AI Hackathon - Participant Brief*.[pP][dD][fF]
+
+# Local-only disposable bank runtime
+.raksha-demo/

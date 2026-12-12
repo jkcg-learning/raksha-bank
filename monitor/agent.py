@@ -21,9 +21,12 @@ CHAT_INTERVAL = 300
 
 
 class Agent:
-    def __init__(self, target, *, demo=False, interval=30, rounds=0, report=None):
+    def __init__(
+        self, target, *, demo=False, codex=False, interval=30, rounds=0, report=None
+    ):
         self.target = target
         self.demo = demo
+        self.codex = codex
         self.interval = interval
         self.rounds = rounds
         self.report = report
@@ -129,6 +132,13 @@ class Agent:
                 "Local telemetry missing or over 20 seconds old. Check the observer process."
             )
         if telemetry:
+            protection = telemetry.get("protection")
+            if protection and (
+                not protection["last_scan"] or now - protection["last_scan"] > 30
+            ):
+                warnings.append(
+                    "Review scan is missing or stale. Check the API worker."
+                )
             for key, label, deadline in (
                 ("chat", "Chat", 60000),
                 ("login", "Login", 10000),
@@ -190,6 +200,7 @@ class Agent:
             "security": checks,
             "at": now,
             "demo": self.demo,
+            "codex": self.codex,
             "interval": self.interval,
             "services": services,
             "chat": chat,

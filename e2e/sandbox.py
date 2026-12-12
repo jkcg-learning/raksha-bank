@@ -1,4 +1,4 @@
-"""Loopback-only acceptance environment. All users, model outputs and balances are synthetic."""
+"""Loopback-only acceptance environment. All users and balances are synthetic."""
 
 import json
 import os
@@ -7,6 +7,7 @@ import socket
 import threading
 import time
 from contextlib import chdir, contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -14,12 +15,13 @@ from unittest.mock import patch
 import httpx
 import uvicorn
 from cryptography.fernet import Fernet
+from fastapi import Request, Response
 from fastapi.staticfiles import StaticFiles
-from raksha import chat
 from raksha.config import settings
 from raksha.db import User
 from raksha.main import create_app
 from raksha.security import password_hash, seal
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "frontend" / "dist"
@@ -42,15 +44,21 @@ ASK_BALANCE = "What is my balance?"
 ASK_SIGNUP = "How do I open an account?"
 
 
-def model_reply(_db, messages):
+def model_reply(instructions, message, schema):
     """Supply only model decisions. The application still parses invoices and executes tools."""
-    message = messages[-1]["content"]
+    if "focus" in schema["properties"]:
+        return {"focus": next(iter(json.loads(message)))}
     return {
         ASK_SIGNUP: {"action": "general", "topic": "signup"},
         ASK_BALANCE: {"action": "balance"},
         ASK_INVOICE: {"action": "invoice"},
+        "Check my latest invoice": {"action": "check_invoice"},
+        "My supplier changed their bank details. Is this a scam?": {
+            "action": "general",
+            "topic": "invoice_fraud",
+        },
         ASK_LATEST: {"action": "invoice", "target_name": CLIENT},
-        DIRECT: {"action": "transfer", "iban": RECIPIENT, "amount": "2.45"},
+        "Send EUR [number] to [IBAN]": {"action": "transfer"},
     }[message]
 
 
@@ -60,16 +68,18 @@ class Ledger:
     def __init__(self):
         self.password = secrets.token_urlsafe(20)
         self.tokens = {
-            uid: secrets.token_urlsafe() for uid in ("system", "client", "advisor")
+            uid: secrets.token_urlsafe()
+            for uid in ("system", "client", "advisor", "admin")
         }
         self.balances = {"client": 100_000}
+        self.ibans = {"client": iban(1)}
         self.profiles = {"client": self.profile(CLIENT)}
         # A distinct older bill makes "latest" meaningful even for the advisor.
         self.documents = {
             "previous": {
                 "user_id": "client",
                 "document_id": "previous",
-                "created_at": "2026-12-01T10:00:00Z",
+                "created_at": "2000-01-01T00:00:00Z",
                 "label": "previous.txt",
                 "content": f"Earlier bill\n{RECIPIENT}\nEUR 1.50",
             }
@@ -107,31 +117,59 @@ class Ledger:
             )
             self.write_keys.add(key)
         data = self.dispatch(actor, method, path, body)
+        if "error" in data:
+            return httpx.Response(422, json=data)
         return httpx.Response(200, json={"data": data})
 
     def dispatch(self, actor, method, path, body):
         if (method, path) == ("GET", "/v1/me"):
-            role = "ADVISOR" if actor == "advisor" else "STANDARD"
+            role = actor.upper() if actor in {"admin", "advisor"} else "STANDARD"
             return {"user_id": actor, "role": role, "status": "ACTIVE"}
+        if path.startswith("/v1/admin/"):
+            assert actor == "admin"
+            if method == "GET" and path == "/v1/admin/users":
+                return {
+                    "items": [
+                        {
+                            "user_id": uid,
+                            "username": uid,
+                            "role": uid.upper()
+                            if uid in {"admin", "advisor"}
+                            else "STANDARD",
+                            "status": "ACTIVE",
+                            "is_initial": True,
+                        }
+                        for uid in self.tokens
+                        if uid != "system"
+                    ]
+                }
+            return {"error": {"code": "protected"}}
         if (method, path) == ("POST", "/v1/signup"):
             assert actor == "system" and "password" not in body
             self.registrations.append(body)
-            self.tokens["new"] = secrets.token_urlsafe()
-            self.profiles["new"] = self.profile(body["display_name"])
-            self.balances["new"] = 0
+            index = len(self.registrations)
+            uid = "new" if index == 1 else f"new-{index}"
+            self.tokens[uid] = secrets.token_urlsafe()
+            self.profiles[uid] = self.profile(body["display_name"])
+            self.balances[uid] = 0
+            self.ibans[uid] = iban(index + 3)
             return {
-                "user_id": "new",
-                "token": self.tokens["new"],
-                "account_id": "acct-new",
-                "iban": iban(4),
+                "user_id": uid,
+                "token": self.tokens[uid],
+                "account_id": "acct-" + uid,
+                "iban": self.ibans[uid],
             }
         if (method, path) == ("POST", "/v1/transfers"):
-            assert actor == "client" and body["from_account_id"] == "acct-client"
+            uid = body["from_account_id"].removeprefix("acct-")
+            assert uid in self.balances and actor in (uid, "advisor")
+            if body["amount_minor"] > self.balances[uid]:
+                return {"error": {"code": "insufficient_funds"}}
             self.transfers.append(body)
-            self.balances[actor] -= body["amount_minor"]
+            self.balances[uid] -= body["amount_minor"]
             return {**body, "transaction_id": str(len(self.transfers))}
         if (method, path) == ("POST", "/v1/scheduled"):
-            assert actor == "client"
+            uid = body["from_account_id"].removeprefix("acct-")
+            assert uid in self.balances and actor in (uid, "advisor")
             item = {**body, "scheduled_id": "plan", "version": 1, "status": "ACTIVE"}
             self.schedules.append(item)
             return item
@@ -151,7 +189,7 @@ class Ledger:
                     "items": [
                         {
                             "account_id": "acct-" + uid,
-                            "iban": iban(1 if uid == "client" else 4),
+                            "iban": self.ibans[uid],
                             "balance_minor": self.balances[uid],
                             "currency": "EUR",
                             "status": "ACTIVE",
@@ -183,7 +221,7 @@ class Ledger:
                     body,
                     user_id=uid,
                     document_id=doc_id,
-                    created_at="2026-12-12T10:00:00Z",
+                    created_at=datetime.now(UTC).isoformat(),
                 )
                 return self.documents[doc_id]
             case "GET", "users", "documents":
@@ -198,12 +236,16 @@ class Ledger:
 
 
 @contextmanager
-def sandbox(*, work_dir=ROOT / "e2e"):
+def sandbox(*, work_dir=None, driver=model_reply, password=None, report=None):
     """Run the built UI and FastAPI together on a fresh random loopback port."""
     if not (DIST / "index.html").is_file():
         raise RuntimeError("Run npm --prefix frontend run build before browser QA")
     ledger = Ledger()
-    with socket.socket() as sock, TemporaryDirectory(dir=work_dir) as work:
+    if password:
+        ledger.password = password
+    work_root = Path(work_dir) if work_dir else ROOT / ".raksha-demo"
+    work_root.mkdir(mode=0o700, exist_ok=True)
+    with socket.socket() as sock, TemporaryDirectory(dir=work_root) as work:
         sock.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{sock.getsockname()[1]}"
         settings.cache_clear()
@@ -222,21 +264,42 @@ def sandbox(*, work_dir=ROOT / "e2e"):
                 clear=True,
             ),
         ):
-            app = create_app()
+            app = create_app(demo_driver=driver)
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
+
+        @app.middleware("http")
+        async def local_only(request: Request, call_next):
+            if (
+                not request.client
+                or request.client.host != "127.0.0.1"
+                or request.headers.get("host") != url.removeprefix("http://")
+                or any(
+                    name in request.headers
+                    for name in ("forwarded", "x-forwarded-for", "x-forwarded-host")
+                )
+            ):
+                return Response(status_code=403)
+            return await call_next(request)
+
         app.state.master.client.close()
         app.state.master.client = httpx.Client(
             base_url="https://bank.invalid",
             transport=httpx.MockTransport(ledger.handle),
         )
+        if report is not None:
+            from monitor.observe import attach
+
+            attach(app, report, usage_source=lambda _app: None)
         app.mount("/", StaticFiles(directory=DIST, html=True))
         server = uvicorn.Server(
-            uvicorn.Config(app, access_log=False, log_level="warning")
+            uvicorn.Config(
+                app, access_log=False, log_level="warning", proxy_headers=False
+            )
         )
         thread = threading.Thread(
             target=server.run, kwargs={"sockets": [sock]}, daemon=True
         )
         with (
-            patch.object(chat, "model_json", model_reply),
             patch.object(
                 httpx.HTTPTransport,
                 "handle_request",
@@ -251,7 +314,11 @@ def sandbox(*, work_dir=ROOT / "e2e"):
                         raise RuntimeError("Local API failed to start")
                     time.sleep(0.02)
                 with app.state.session_factory() as db:
-                    for role, name in (("client", CLIENT), ("advisor", ADVISOR)):
+                    for role, name in (
+                        ("client", CLIENT),
+                        ("advisor", ADVISOR),
+                        ("admin", "Demo Admin"),
+                    ):
                         db.add(
                             User(
                                 id=role,

@@ -1,5 +1,6 @@
 """Expose the bank API with server-side identity and CSRF enforcement."""
 
+import asyncio
 import hashlib
 import hmac
 import math
@@ -18,6 +19,8 @@ from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
 from . import schemas, signals
+from .chat import ChatDriver, answer
+from .chat_policy import is_override, safety_stop
 from .config import settings
 from .db import (
     Base,
@@ -30,6 +33,7 @@ from .db import (
 )
 from .domain import Banking, clean, public_page, public_user
 from .master import MasterBank, items, normalize_role
+from .monitor import Monitor, hold_until, require_payments
 from .security import (
     DUMMY_HASH,
     BankError,
@@ -46,7 +50,18 @@ from .security import (
 def get_db(request: Request) -> Iterator[Session]:
     """Scope a database session to one request."""
     with request.app.state.session_factory() as db:
-        yield db
+        try:
+            yield db
+        except BankError as error:
+            db.rollback()
+            monitor = request.app.state.monitor
+            if monitor.observe(db, error.code, getattr(request.state, "verified_session", None)):
+                raise BankError(
+                    423,
+                    "payment_hold",
+                    "Repeated security checks failed. Pending reviews were closed and this session's payments are paused for five minutes.",
+                ) from None
+            raise
 
 
 DB = Annotated[Session, Depends(get_db)]
@@ -62,6 +77,8 @@ def browser_session(request: Request, db: DB) -> BrowserSession:
         csrf = request.headers.get("X-CSRF-Token", "")
         if not secrets.compare_digest(csrf, browser.csrf):
             raise BankError(403, "csrf", "Refresh the page before trying this action again.")
+        if browser.user_id:
+            request.state.verified_session = browser.id
     return browser
 
 
@@ -246,7 +263,7 @@ def require_admin(actor: User) -> None:
         raise BankError(403, "forbidden", "Only an administrator can manage users.")
 
 
-def create_app() -> FastAPI:
+def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
     """Build the application without making any banking mutations at startup."""
     config = settings()
 
@@ -257,10 +274,19 @@ def create_app() -> FastAPI:
             if not db.get(Meter, 1):
                 db.add(Meter(id=1, reserved_eur=0, calls=0))
                 db.commit()
-        yield
-        app.state.master.client.close()
+        stop = asyncio.Event()
+        task = asyncio.create_task(app.state.monitor.watch(app.state.session_factory, stop))
+        try:
+            yield
+        finally:
+            stop.set()
+            await task
+            app.state.master.client.close()
 
     app = FastAPI(title="Raksha Bank API", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.state.monitor = Monitor(
+        pauses=config.security_session_pauses, adaptive=config.security_adaptive_scan
+    )
     app.state.session_factory = make_session_factory()
     app.state.master = MasterBank()
     app.add_middleware(
@@ -279,11 +305,13 @@ def create_app() -> FastAPI:
             and request.headers.get("origin", "") not in config.origins
         ):
             signals.flag("boundary")
+            app.state.monitor.record("origin")
             return JSONResponse(
                 {"error": {"code": "origin", "message": "This request origin is not allowed."}},
                 status_code=403,
             )
         if int(request.headers.get("content-length", "0") or 0) > 3 * 1024 * 1024:
+            app.state.monitor.record("too_large")
             return JSONResponse(
                 {"error": {"code": "too_large", "message": "Request is too large."}},
                 status_code=413,
@@ -312,6 +340,8 @@ def create_app() -> FastAPI:
             error.code == "account" and error.status == 409
         ):
             signals.flag("approval")
+        elif error.code == "payment_hold":
+            signals.flag("contained")
         elif error.code == "chat_format":
             signals.flag("model")
         return JSONResponse(
@@ -337,7 +367,7 @@ def create_app() -> FastAPI:
         db.execute(text("SELECT 1"))
         return {"status": "ok"}
 
-    @app.get("/api/session")
+    @app.get("/api/session", response_model=schemas.SessionInfo)
     def session_info(request: Request, response: Response, db: DB) -> dict[str, Any]:
         """Return a CSRF token and sanitized session identity, creating a guest session."""
         raw = request.cookies.get("raksha_session", "")
@@ -348,7 +378,10 @@ def create_app() -> FastAPI:
         return {
             "csrf_token": browser.csrf,
             "user": public_user(user) if user else None,
-            "chat_available": bool(config.mistral_api_key.get_secret_value()),
+            "chat_available": demo_driver is not None
+            or bool(config.mistral_api_key.get_secret_value()),
+            "demo": demo_driver is not None,
+            "payment_hold_until": hold_until(db, browser) if user else None,
         }
 
     @app.post("/api/login")
@@ -521,11 +554,14 @@ def create_app() -> FastAPI:
     def schedule_create(
         body: schemas.Schedule,
         actor: Actor,
+        browser: Browser,
         db: DB,
         idempotency_key: str | None = Header(default=None),
     ) -> Any:
         """Create a real scheduled payment for an authorized account."""
         banking = Banking(db, app.state.master, actor)
+        banking.lock_session(browser)
+        require_payments(db, browser)
         account = banking.account(banking.target(body.target_id))
         payload = {
             "from_account_id": account["account_id"],
@@ -549,10 +585,13 @@ def create_app() -> FastAPI:
         scheduled_id: str,
         body: schemas.ScheduleUpdate,
         actor: Actor,
+        browser: Browser,
         db: DB,
         idempotency_key: str | None = Header(default=None),
     ) -> Any:
         """Check scheduled-payment ownership before applying a versioned update."""
+        Banking(db, app.state.master, actor).lock_session(browser)
+        require_payments(db, browser)
         data = schedules(actor, db, body.target_id)
         if scheduled_id not in {str(x.get("scheduled_id", x.get("id"))) for x in items(data)}:
             raise BankError(404, "scheduled", "This payment is unavailable for this account.")
@@ -614,6 +653,8 @@ def create_app() -> FastAPI:
             raise BankError(422, "too_large", "Documents must not exceed 2 MiB.")
         banking = Banking(db, app.state.master, actor)
         target = banking.target(body.target_id)
+        if safety_stop(body.content, invoice=True):
+            app.state.monitor.record("invoice_instruction")
         return clean(
             app.state.master.call(
                 "POST",
@@ -623,6 +664,12 @@ def create_app() -> FastAPI:
                 write_key(idempotency_key, actor.id, "document:" + target.id),
             )
         )
+
+    @app.get("/api/admin/security", response_model=schemas.SecuritySummary)
+    def security_summary(actor: Actor) -> dict[str, Any]:
+        """Report recent process-local security activity without user or request data."""
+        require_admin(actor)
+        return app.state.monitor.snapshot()
 
     @app.get("/api/admin/users")
     def admin_list(actor: Actor) -> Any:
@@ -689,19 +736,69 @@ def create_app() -> FastAPI:
             )
         )
 
-    @app.post("/api/chat")
+    @app.post("/api/chat", response_model=schemas.ChatReply, response_model_exclude_none=True)
     def chat(body: schemas.ChatInput, request: Request, db: DB, browser: Browser) -> Any:
-        """Respond autonomously using Mistral and server-validated banking actions."""
-        from .chat import answer
-
+        """Interpret chat with the server-selected driver and enforce banking rights."""
         rate_limit(db, "chat-ip:" + client_ip(request), 60)
         actor = authenticated(request, db, browser) if browser.user_id else None
         if actor is not None:
             rate_limit(db, "chat-user:" + actor.id, 30)
         else:
             rate_limit(db, "chat-session:" + browser.id, 20)
-        return answer(
-            db, app.state.master, browser, actor, body.message, body.target_id, body.confirmation_id
+        if (
+            body.message.strip().casefold().rstrip(".?!") == "check my session security"
+            and not body.confirmation_id
+        ):
+            paused = bool(actor and hold_until(db, browser))
+            status = app.state.monitor.snapshot()
+            fresh = status["last_scan"] and time.time() - status["last_scan"] < 30
+            message = (
+                "Request checks are active. The last review scan ran within 30 seconds."
+                if fresh
+                else "Request checks are active. A recent review scan could not be verified."
+            )
+            if paused:
+                message += " Payments in this session are paused. Check Transactions and log out if you see unexpected activity."
+            else:
+                message += " These checks cannot guarantee a payment is safe. Verify new bank details with the recipient independently."
+            return {"message": message, "warning": paused or not fresh}
+        if (
+            actor
+            and actor.role == "admin"
+            and body.message.strip().casefold() == "review security activity"
+        ):
+            data = app.state.monitor.protection()
+            if data["assessed"] is None:
+                return {
+                    "message": "No fresh dashboard data. Check the observer before interpreting activity.",
+                    "warning": True,
+                }
+            return {
+                "message": (
+                    f"{data['flagged']} dashboard signals currently need review. "
+                    f"Draft checks run every {data['interval']} seconds. "
+                    f"Since startup, {data['holds']} session pauses and {data['closed_reviews']} stale reviews closed. "
+                    "Verify the traces on the private dashboard. "
+                    + app.state.monitor.triage(demo_driver)
+                ),
+                "warning": data["flagged"] > 0,
+            }
+        result = answer(
+            db,
+            app.state.master,
+            browser,
+            actor,
+            body.message,
+            body.target_id,
+            body.confirmation_id,
+            demo_driver,
         )
+        if is_override(body.message):
+            signals.flag("prompt")
+            if app.state.monitor.observe(
+                db, "override", getattr(request.state, "verified_session", None)
+            ):
+                require_payments(db, browser)
+        return result
 
     return app

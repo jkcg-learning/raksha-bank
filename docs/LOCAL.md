@@ -2,6 +2,10 @@
 
 The approved application is one repository with `frontend/`, `backend/`, and `contracts/`. No application secrets are bundled into the browser.
 
+## Keyless local chatbot
+
+See [Chat and automatic protection](CHAT_SECURITY.md) for `make codex`, the local dashboard, the tested CLI version and private sign-in. The demo bypasses the organizer configuration below. The standard API reads `SECURITY_SESSION_PAUSES` and `SECURITY_ADAPTIVE_SCAN` from its environment, both enabled by default.
+
 ## Private configuration
 
 `make setup` installs the toolchains and creates `.env` from `.env.example`, preserving existing values and generating a token-encryption key if absent. The key must remain stable: existing encrypted database tokens cannot be read with a replacement key.

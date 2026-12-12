@@ -72,6 +72,14 @@ Use the current [Nginx template](../frontend/nginx.conf.template) and [Compose f
 
 For each approved patch, prepare and check the replacement before switching traffic. Keep the prior revision available until the post-change checks pass. Record the impact of any interruption. A service check during downtime still counts.
 
+## Post-deployment guest checks
+
+After the owner approves the public host, set the GitHub Actions repository variable `RAKSHA_PUBLIC_ORIGIN` to its exact HTTPS origin without a path. Configure the host to report successful deployments to the GitHub `production` environment. The [guest workflow](../.github/workflows/post-deploy.yml) runs after that success event. For hosts without GitHub deployment events, run **Post-deployment guest checks** manually from Actions on `main` after deployment. A push alone does not run it. Missing configuration fails the check. The workflow never deploys the application or takes its target from an event URL.
+
+The [probe](../monitor/post_deploy.py) checks the homepage, database readiness, a fresh guest session with a Secure and HttpOnly cookie, guest denial on the admin security endpoint and a recent review scan through the fixed chat command `Check my session security`. It stops before chat on a demo or incompatible session response. It uses no bank credentials and makes no transfers. The command bypasses model calls, so a passing check leaves model availability unverified. Keep live provider tests paused during the billing hold.
+
+To run the same check from a trusted checkout with the backend dependencies installed and the approved variable exported, use `.venv/bin/python -m monitor.post_deploy`.
+
 ## Before go-live
 
 1. Resolve Mistral billing and pass actual model checks within the EUR 10 allowance.

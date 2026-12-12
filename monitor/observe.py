@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .security import Security, Window
+from .security import Security, Window, detections
 
 REPORT = Path(__file__).resolve().parents[1] / "private" / "monitor-summary.json"
 PUBLISH_INTERVAL = 5
@@ -38,6 +38,19 @@ class Usage(BaseModel):
     limit_eur: float | None = Field(ge=0)
 
 
+class Protection(BaseModel):
+    """Fixed numeric status from the API control loop, separate from request data."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    last_scan: float | None
+    assessed: float | None
+    flagged: int | None = Field(ge=0)
+    interval: int = Field(ge=1, le=60)
+    holds: int = Field(ge=0)
+    closed_reviews: int = Field(ge=0)
+    pauses_enabled: bool
+
+
 class Summary(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     at: int
@@ -46,6 +59,7 @@ class Summary(BaseModel):
     web_confirm: Traffic
     usage: Usage | None
     security: Security | None = None
+    protection: Protection | None = None
 
 
 def read_summary(path):
@@ -111,7 +125,27 @@ def attach(app, path=REPORT, usage_source=meter):
     async def report():
         while True:
             snapshot = {name: aggregate(rows) for name, rows in traffic.items()}
-            snapshot["security"] = security.snapshot() if security_available else None
+            view = security.snapshot() if security_available else None
+            snapshot["security"] = view
+            guard = getattr(app.state, "monitor", None)
+            if guard is not None:
+                if view is not None:
+                    # Use the same window and thresholds as the dashboard, in memory.
+                    # Neither a modified snapshot file nor a client can issue a command.
+                    checks = detections({"security": {"counts": view.counts}})
+                    critical = any(item["state"] == "failed" for item in checks)
+                    guard.assess(
+                        flagged=sum(
+                            item["state"] in ("failed", "warning") for item in checks
+                        ),
+                        critical=critical,
+                        priorities={
+                            item["id"]: item["count"]
+                            for item in checks
+                            if item["state"] == ("failed" if critical else "warning")
+                        },
+                    )
+                snapshot["protection"] = Protection.model_validate(guard.protection())
             try:
                 usage = await asyncio.to_thread(usage_source, app)
             except Exception:  # noqa: BLE001 - never expose raw provider or database errors

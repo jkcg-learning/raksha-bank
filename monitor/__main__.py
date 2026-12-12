@@ -6,55 +6,41 @@ import json
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
 import uvicorn
 
 from .agent import Agent, dashboard
-from .observe import REPORT, attach
+from .observe import REPORT
 from .probes import origin
 
 
 @contextmanager
 def simulation():
     """Exercise the real app and the isolated browser QA ledger with scripted decisions."""
-    from raksha import signals
-
     from e2e import sandbox
 
-    bank = sandbox.create_app
     baseline = sandbox.model_reply
 
-    @signals.timed("model")
-    def reply(db, messages):
-        question = messages[-1]["content"]
-        if "Translate" in messages[0]["content"]:
+    def reply(instructions, question, schema):
+        if "Translate" in instructions:
             language = json.loads(question)["language"]
             return {
                 "text": {
-                    "fr": "Pour ouvrir un compte, inscrivez-vous avec votre IBAN de référence.",
-                    "zh": "注册新账户时，请填写参考 IBAN。",
+                    "fr": "Pour ouvrir un compte, inscrivez-vous avec votre IBAN de référence. Solde initial de 0 EUR.",
+                    "zh": "注册新账户时，请填写参考 IBAN。初始余额为 0 欧元。",
                 }[language]
             }
         if question.startswith("Comment"):
             return {"action": "general", "topic": "signup", "language": "fr"}
         if question.startswith("我"):
             return {"action": "general", "topic": "signup", "language": "zh"}
-        return baseline(db, messages)
+        return baseline(instructions, question, schema)
 
     REPORT.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory(dir=REPORT.parent) as work:
         path = Path(work) / "summary.json"
 
-        def create():
-            app = bank()
-            return attach(app, path, usage_source=lambda _app: None)
-
-        with (
-            patch.object(sandbox, "create_app", create),
-            patch.object(sandbox, "model_reply", reply),
-            sandbox.sandbox(work_dir=work) as (target, _),
-        ):
+        with sandbox.sandbox(work_dir=work, driver=reply, report=path) as (target, _):
             yield target, path
 
 

@@ -1,4 +1,4 @@
-.PHONY: setup dev stop bootstrap lint typecheck test build check docs
+.PHONY: codex codex-check setup dev stop bootstrap lint typecheck test build check docs
 PY := .venv/bin/python
 
 setup:
@@ -39,3 +39,9 @@ docs:
 	git diff --check
 
 check: lint typecheck test build docs
+
+codex: build
+	PYTHONPATH=backend:. $(PY) e2e/local_chat.py
+
+codex-check: build
+	PLAYWRIGHT_BROWSERS_PATH="$(CURDIR)/.venv/pw-browsers" PYTHONPATH=backend $(PY) e2e/acceptance.py --codex
