@@ -22,6 +22,15 @@ Run `make check`: Python lint/format/types/tests, frontend lint/types/tests/buil
 - Never expose tokens, passwords, encryption keys, private sheets, or raw provider errors to the browser, model, Git, or logs. Render document text as text.
 - Keep known behavior, proposals, and blocked verification explicit. Update onboarding and contracts when commands or endpoints change.
 
+## Team sync and shared instructions
+
+These rules apply to every teammate and every coding agent (Claude Code, Cursor, Codex, others). This file is the single source of instructions. CLAUDE.md only points here.
+
+- Before starting any task, run `git fetch origin` and branch from the latest `origin/main`. Rebase or merge `origin/main` into a long-running branch before each push.
+- The owner has given standing authorization to merge accepted work into `main` through a pull request, as soon as its checks pass, so `main` always reflects current work. Never force-push `main` or a teammate's branch. Never rewrite, revert or drop a teammate's commits without asking them. Resolve conflicts by keeping both sides' intent.
+- Document every change in the same pull request. Any change to code, contracts, containers, CI, commands, environment variables or security controls updates the docs that describe it: this file when rules or boundaries change, [docs/HANDOFF.md](docs/HANDOFF.md) for current state, and the relevant guide or contract. CI (`scripts/check_docs_updated.py`) fails a pull request that changes behavior without a documentation change, unless the PR body has a line `Docs: not needed - <reason>`.
+- Hackathon defense rules (service level, rate limits, guest versus signed-in chat, detection) are in [docs/HACKATHON.md](docs/HACKATHON.md#defense-implications-for-raksha-bank). Every hardening change follows them.
+
 ## Delivery
 
 File one GitHub issue before implementing a new request. Record problem, smallest slice, acceptance, non-goals, and Do now, Defer, or Won't do. Begin after owner acceptance. Use Todo, In Progress, Done on a configured board.
