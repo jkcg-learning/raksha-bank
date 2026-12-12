@@ -62,7 +62,7 @@ def test_services_only_get_and_no_redirects():
 
 def test_read_only_default():
     agent = Agent(TARGET)
-    with patch("monitor.agent.probe", new_callable=AsyncMock) as mock:
+    with patch("monitor.engine.probe", new_callable=AsyncMock) as mock:
         asyncio.run(agent.chat())
         mock.assert_not_called()
     assert all(r["state"] == "unmeasured" for r in agent.snapshot()["chat"])
@@ -89,7 +89,7 @@ def test_stop_on_upstream_error(code, reason):
     result = run_check(CASES[0], handler)
     assert result["reason"] == reason
     agent = Agent(TARGET, rounds=2)
-    with patch("monitor.agent.probe", return_value=result) as mock:
+    with patch("monitor.engine.probe", return_value=result) as mock:
         asyncio.run(agent.chat())
         asyncio.run(agent.chat())
         assert mock.await_count == 1

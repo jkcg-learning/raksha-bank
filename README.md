@@ -54,7 +54,7 @@ flowchart LR
 | `api` | `backend/Dockerfile` | Private, `api.railway.internal:8000` | Handles authentication, roles, payments and chat. It is the only holder of user tokens. The pre-deploy step runs the optional user import. |
 | `Postgres` | Railway PostgreSQL | Private, no public endpoint | Stores password hashes, Fernet-encrypted master-bank tokens, sessions, payment drafts and rate-limit windows. |
 | `collector` | `monitor/Dockerfile` | Private, TLS on `:8443` | Receives authenticated security telemetry. See [monitor/CLOUD.md](monitor/CLOUD.md). |
-| `team-overview` | `monitor/Team.Dockerfile` | Separate HTTPS origin, port 8080 | Shows five-minute totals to holders of a 24-hour team link. |
+| `team-overview` | `monitor/Team.Dockerfile` | Separate HTTPS origin, port 8080 | Separate 24-hour links for totals and [sanitized operations](monitor/CLOUD.md#team-operations). |
 
 All services run in `europe-west4-drams3a`. They are defined as code in [.railway/railway.ts](.railway/railway.ts).
 

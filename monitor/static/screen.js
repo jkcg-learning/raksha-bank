@@ -1,5 +1,8 @@
 "use strict";
 const byId = id => document.getElementById(id);
+const hosted=location.pathname==="/operations";
+const access=hosted?location.hash.slice(1):"";
+let ended=false, expiryTimer;
 const clock = new Intl.DateTimeFormat("en-GB", {timeZone:"Europe/Paris", timeStyle:"medium"});
 const time = seconds => clock.format(new Date(seconds*1000));
 const ms = value => value == null ? "—" : value >= 1000 ? (value/1000).toFixed(2)+" s" : value+" ms";
@@ -31,7 +34,8 @@ function explain(parent, key, label, meaning, action, signal=false) {
       button.onclick=()=>{
         byId("filter").value=key;
         view("logs");
-        byId("filter").focus();
+        byId("filter").focus({preventScroll:true});
+        byId("requests").scrollIntoView();
       };
       help.append(button);
     }
@@ -116,7 +120,7 @@ function telemetry(data){
   panel.append(el("p",usage.calls+" attempts · Application estimate only. Check actual billing with the provider.","note"));
 }
 const environment=new URLSearchParams(location.search).get("environment");
-const statusURL=environment==="local" || environment==="cloud" ? "/status?environment="+environment : "/status";
+const statusURL=hosted?"/activity":environment==="local" || environment==="cloud" ? "/status?environment="+environment : "/status";
 function connection(data){
   if(!data.link) return;
   const {state,last_seen,expected,workers}=data.link;
@@ -175,6 +179,11 @@ function protection(data){
 }
 function paint(data){
   connection(data);
+  if(hosted){
+    byId("copy").hidden=false;
+    document.querySelector("footer").textContent="Team operations · Paris time · Shared access until "+
+      new Date(data.expires*1000).toLocaleString("en-GB",{timeZone:"Europe/Paris"})+" Paris · Share only with authorized teammates.";
+  }
   byId("body").hidden=false;
   byId("mode").textContent=data.codex?"Codex demo":data.demo?"Scripted demo":data.environment==="cloud"?"Cloud bank":"Local bank";
   byId("mode").className=data.demo?"demo":"";
@@ -201,6 +210,7 @@ function paint(data){
   data.chat.forEach(item=>probeRow(item,"cases"));
   protection(data);
   security(data);
+  filterSignals();
   const results=data.chat.filter(c=>c.at);
   byId("score").textContent=results.length?data.chat.filter(c=>c.state==="ok").length+" / 4 passed":"Not evaluated";
   byId("rounds").textContent=(data.stopped?"Stopped · "+data.stopped:data.rounds?"Rounds "+data.completed+" / "+data.rounds:"Disabled by default")+
@@ -216,13 +226,44 @@ function paint(data){
   if(!data.events.length) byId("events").append(el("p","No changes in monitored status recorded.","note"));
   explain("events-help","events","How alerts clear","The latest 20 changes are kept in memory. A security signal clears when it falls below its rolling threshold.","Check the cause privately. An expired event does not establish that an incident was resolved.");
 }
+function endAccess(message){
+  ended=true;
+  clearTimeout(expiryTimer);
+  entries=[];
+  byId("copy").hidden=true;
+  byId("refresh").hidden=true;
+  byId("stamp").textContent="";
+  for(const id of ["body","connection"]){
+    byId(id).hidden=true;
+    byId(id).replaceChildren();
+  }
+  byId("notice").textContent=message;
+  byId("notice").className="warn";
+  document.querySelector("footer").textContent="Raksha Bank · Team operations";
+}
 async function refresh(){
-  if(byId("refresh").disabled) return;
+  if(ended || byId("refresh").disabled) return;
+  if(hosted && !/^[a-zA-Z0-9_-]{43}$/.test(access)){
+    endAccess("Open the full team operations link to see this dashboard.");
+    return;
+  }
   byId("refresh").disabled=true;
   try {
-    const response=await fetch(statusURL,{cache:"no-store",signal:AbortSignal.timeout(5000)});
+    const options={cache:"no-store",signal:AbortSignal.timeout(5000),credentials:"omit",redirect:"error"};
+    if(hosted) options.headers={Authorization:"Bearer "+access};
+    const response=await fetch(statusURL,options);
+    if(hosted && [403,410].includes(response.status)){
+      endAccess(response.status===410?"The operations link has expired.":"Use a valid operations link. The overview link grants totals only.");
+      return;
+    }
     if(!response.ok) throw new Error();
-    paint(await response.json());
+    const data=await response.json();
+    if(ended) return;
+    if(hosted){
+      clearTimeout(expiryTimer);
+      expiryTimer=setTimeout(()=>endAccess("The operations link has expired."),Math.max(0,data.expires-data.at)*1000);
+    }
+    paint(data);
   } catch {
     byId("connection").hidden=true;
     byId("body").hidden=true;
@@ -335,13 +376,44 @@ function security(data){
   if(select.dataset.signature!==signature){
     select.dataset.signature=signature;
     select.replaceChildren(...entries.map(e=>new Option(time(e.at)+" · "+e.operation+" · "+displayId(e),e.trace)));
-    if(prior) select.value=prior;
+    if(prior && entries.some(e=>e.trace===prior)) select.value=prior;
     select.disabled=!entries.length;
   }
   logs();
   timeline();
 }
 
+let flaggedOnly=false;
+function filterSignals(){
+  for(const row of byId("signals").children){
+    row.hidden=flaggedOnly&&!row.querySelector(".pill.failed,.pill.warning");
+  }
+  byId("no-flags").hidden=!flaggedOnly||Boolean(byId("signals").querySelector("details:not([hidden])"));
+  byId("no-flags").textContent=byId("signals").querySelector(".unmeasured,.partial")?
+    "No flagged rows to show. Coverage is incomplete.":"No alerts or warnings in the latest sample.";
+}
+byId("flagged-only").onclick=()=>{
+  flaggedOnly=!flaggedOnly;
+  byId("flagged-only").setAttribute("aria-pressed",String(flaggedOnly));
+  byId("flagged-only").textContent=flaggedOnly?"Show all":"Flagged only";
+  filterSignals();
+};
+byId("jump").onclick=()=>byId("requests").scrollIntoView();
+if(hosted){
+  document.body.classList.add("hosted");
+  document.querySelector("h1").textContent="Cloud operations";
+  document.querySelector(".protection").after(byId("requests"));
+  byId("jump").textContent="Metrics, logs & traces ↑";
+  byId("copy").onclick=async()=>{
+    try {
+      await navigator.clipboard.writeText(location.href);
+      byId("copy").textContent="Link copied";
+    }catch{byId("copy").textContent="Copy address bar URL";}
+    setTimeout(()=>byId("copy").textContent="Copy team link",2500);
+  };
+  window.addEventListener("hashchange",()=>location.reload());
+  window.addEventListener("pageshow",e=>{if(e.persisted) location.reload();});
+}
 byId("refresh").onclick=refresh;
 refresh();
 setInterval(refresh,3000);
