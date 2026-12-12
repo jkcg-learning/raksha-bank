@@ -13,6 +13,18 @@ React, TypeScript, and Tailwind provide the interface; FastAPI enforces identity
 
 The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day checklist](docs/EVENT_DAY.md), [permissions](docs/PRODUCT.md) and [match playbook](docs/PLAYBOOK.md) for the remaining checks and responsibilities.
 
+## A quick look
+
+<p align="center">
+  <img src="docs/screens/landing.png" alt="Raksha Bank landing page" width="100%">
+</p>
+
+| Everyday dashboard | Confirm before you send |
+| --- | --- |
+| ![Dashboard — balance, recent activity and the Ask Raksha assistant](docs/screens/dashboard.png) | ![Transfer review — one final check before the payment is confirmed](docs/screens/transfer.png) |
+
+These are real captures of the running app with fictional demo data; account identifiers (IBANs) are blurred. For the full narrated walkthrough, see the [launch video](marketing/video/README.md).
+
 **Launch video:** a ~65-second narrated launch video lives in [`marketing/video/`](marketing/video/README.md) ([`raksha-demo.mp4`](marketing/video/raksha-demo.mp4)) — real app screenshots, a visible agentic-assistant flow, a custom voice-over, captions and an original soundtrack. No live URL is shown. It is a self-contained package and is not part of the shipping app bundle.
 
 ## Deployment (Railway)
