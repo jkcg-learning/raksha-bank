@@ -12,6 +12,9 @@ FROM base AS development
 CMD ["uvicorn", "raksha.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
 
 FROM base AS production
+# An approved deployment can opt into monitor.cloud:create_observed_app.
+# Never package the dashboard, browser tests or local credentials in this image.
+COPY monitor/__init__.py monitor/cloud.py monitor/observe.py monitor/pool.py monitor/probes.py monitor/security.py /app/monitor/
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
 # API_HOST is "::" on Railway (IPv6 private network; dual-stack on Linux).

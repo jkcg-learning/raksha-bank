@@ -91,7 +91,7 @@ function telemetry(data){
     return tr;
   }));
   byId("traffic-note").textContent=metrics?"HTTP outcomes · Includes probes · Updated "+time(metrics.at):
-    data.observing?"No recent local snapshot.":"Optional local observer is off.";
+    data.observing?"No recent observer snapshot.":"Only public checks are enabled.";
   for(const [key,label,meaning,action] of [
     ["login","Login","Login requests grouped by HTTP status. 2xx indicates acceptance, 4xx rejection and 5xx service error.","Review denials and login latency before changing access controls."],
     ["chat","Chat","Application chat responses including monitor questions. A 2xx alone says nothing about answer quality.","Compare with Guest chat and model spans. Check billing or service availability if errors rise."],
@@ -115,16 +115,45 @@ function telemetry(data){
   }
   panel.append(el("p",usage.calls+" attempts · Application estimate only. Check actual billing with the provider.","note"));
 }
+const environment=new URLSearchParams(location.search).get("environment");
+const statusURL=environment==="local" || environment==="cloud" ? "/status?environment="+environment : "/status";
+function connection(data){
+  if(!data.link) return;
+  const {state,last_seen,expected,workers}=data.link;
+  const labels={off:"Public checks only",connecting:"Connecting",online:"Connected",partial:"Partial coverage",
+    unauthorized:"Access denied",offline:"Disconnected",invalid:"Invalid snapshot",stale:"Stale data"};
+  const cloud=data.environment==="cloud";
+  byId("connection").hidden=false;
+  for(const name of ["local","cloud"]){
+    const link=byId(name+"-view");
+    link.hidden=!data.environments.includes(name);
+    if(data.environment===name) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  }
+  byId("bank-origin").textContent=data.target;
+  const status=byId("connection-state");
+  status.className="pill "+(state==="online"?"ok":state==="partial"?"warning":["off","connecting"].includes(state)?"":"failed");
+  status.textContent=labels[state];
+  byId("last-seen").textContent=last_seen?time(last_seen):"—";
+  byId("workers").hidden=!cloud || !data.observing;
+  byId("worker-count").textContent=workers.length+" reporting"+(expected?" · "+expected+" expected":"");
+  byId("worker-list").replaceChildren(...workers.map(w=>{
+    const row=el("div","","worker");
+    row.append(el("code",w.worker.slice(0,8)),el("time",time(w.at)),el("span",w.requests+" requests"),el("span",w.failures+" errors"));
+    return row;
+  }));
+  byId("coverage").textContent=(state==="off"?"Observer off":cloud?workers.length+" reporting":"Local")+" · Last 5 min";
+}
 function protection(data){
   const guard=data.telemetry?.protection;
-  const fresh=guard?.last_scan && data.at-guard.last_scan<=30 && guard.assessed && data.telemetry?.security;
+  const fresh=guard?.last_scan && data.at-guard.last_scan<=30 && guard.assessed && data.telemetry?.security && data.link?.state!=="partial";
   const elevated=fresh && guard.interval<10;
   const state=byId("guard-state");
   state.textContent=!fresh?"Unverified":elevated?"Extra checks":"Monitoring";
   state.className="pill "+(fresh && !elevated?"ok":"warning");
   byId("guard-metrics").replaceChildren(...[
-    ["Last scan",guard?.last_scan?time(guard.last_scan):"—"],
-    ["Review interval",fresh?guard.interval+" s":"—"],
+    [data.environment==="cloud"?"Oldest scan":"Last scan",guard?.last_scan?time(guard.last_scan):"—"],
+    [data.environment==="cloud"?"Fastest review interval":"Review interval",fresh?guard.interval+" s":"—"],
     ["Session pauses",guard?.holds??"—"],
     ["Stale reviews closed",guard?.closed_reviews??"—"]
   ].map(([label,value])=>{
@@ -132,14 +161,15 @@ function protection(data){
     card.append(el("small",label),el("strong",value));
     return card;
   }));
-  byId("guard-note").textContent=!fresh?"No recent protection report. Check that the local observer and API worker are running.":
+  byId("guard-note").textContent=!fresh?"Protection coverage is unverified. Check the observer and reporting workers.":
     (elevated?"Critical signals triggered more frequent review checks. ":"")+
-    (guard.pauses_enabled?"Only repeated violations in a verified session can pause its payments. ":"New automatic session pauses are disabled. ")+
-    "Totals since API startup.";
+    (guard.pauses_enabled?"Only repeated violations in a verified session can pause its payments. ":"Automatic pauses are disabled on at least one worker. ")+
+    "Totals since each reporting worker started.";
 }
 function paint(data){
+  connection(data);
   byId("body").hidden=false;
-  byId("mode").textContent=data.codex?"Codex demo":data.demo?"Scripted demo":"Configured target";
+  byId("mode").textContent=data.codex?"Codex demo":data.demo?"Scripted demo":data.environment==="cloud"?"Cloud bank":"Local bank";
   byId("mode").className=data.demo?"demo":"";
   byId("stamp").textContent="Updated "+time(data.at);
   byId("frequency").textContent="Every "+data.interval+" s";
@@ -147,6 +177,7 @@ function paint(data){
   const failed=checks.concat(data.security).filter(c=>c.state==="failed");
   const pending=data.services.some(s=>s.state==="unmeasured")||data.evaluating;
   const alerts=[...data.warnings];
+  if(data.cloud_state && !["off","connecting","online"].includes(data.cloud_state)) alerts.push("Cloud telemetry needs attention. Open Cloud for details.");
   if(!data.observing) alerts.push("Security observer off. Only configured probes are measured.");
   for(const check of checks){
     if(check.state==="stale") alerts.push(check.name+" needs a fresh result.");
@@ -180,13 +211,14 @@ async function refresh(){
   if(byId("refresh").disabled) return;
   byId("refresh").disabled=true;
   try {
-    const response=await fetch("/status",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+    const response=await fetch(statusURL,{cache:"no-store",signal:AbortSignal.timeout(5000)});
     if(!response.ok) throw new Error();
     paint(await response.json());
   } catch {
+    byId("connection").hidden=true;
     byId("body").hidden=true;
     byId("notice").className="bad";
-    byId("notice").textContent="Monitor disconnected. Waiting for fresh results.";
+    byId("notice").textContent="Monitor disconnected or environment unavailable. Waiting for fresh results.";
   } finally { byId("refresh").disabled=false; }
 }
 
@@ -261,7 +293,7 @@ function timeline(){
   }
 }
 function security(data){
-  explain("logs-help","logs","Reading request logs","Rows show Paris time, operation, status, duration, signals and a random trace reference. Only recent local requests are retained.","Filter via a signal, then select a row. A zero result can also mean the request aged out of the sample.");
+  explain("logs-help","logs","Reading request logs","Rows show Paris time, operation, status, duration, signals and a random trace reference for this environment.","Filter via a signal, then select a row. A zero result can also mean the request aged out of the sample.");
   explain("trace-help","trace","Reading a trace","Each bar shows the offset and duration of one measured stage, in milliseconds. Failed operations appear in red. Provider internals are outside this timeline.","Look for the longest stage or first error. Overlapping spans include nested calls, so do not sum them.");
   const stats=data.telemetry?.security;
   const active=data.security.filter(s=>["failed","warning"].includes(s.state)).length;
@@ -272,21 +304,21 @@ function security(data){
       byId("filter").add(new Option(item.name,item.id));
     }
     const box=explain("signals",item.id,item.name,item.description,item.action,true);
-    const label={ok:stats?.requests?"No matches":"Idle",warning:"Review",failed:"Alert",unmeasured:"No data",info:item.id==="draft"?"Recorded":"Applied"};
+    const label={ok:stats?.requests?"No matches":"Idle",warning:"Review",failed:"Alert",unmeasured:"No data",partial:"Incomplete",info:item.id==="draft"?"Recorded":"Applied"};
     readout(box,item.count??"—",item.state,item.state==="ok" && item.count ? "Below threshold" : label[item.state]);
   }
   const failureRate=stats?.requests?(100*stats.failures/stats.requests).toFixed(1)+"%":"—";
   for(const [key,label,value,meaning,action] of [
-    ["requests","Requests",stats?.requests??"—","Observed API requests and HTTP errors in the last five minutes, up to 5,000. Includes guest probes.","Compare volume with the time of a build or play window."],
+    ["requests","Requests",stats?.requests??"—","Observed API requests and HTTP errors in the last five minutes, up to 5,000 per worker. Includes guest probes.","Compare volume with the time of a build or play window."],
     ["errors","Server error rate",failureRate,"Responses with a 5xx status divided by all sampled requests. No traffic produces no rate.","Open Logs and inspect failing traces. Check API and dependency health."],
-    ["p95","Worker p95",ms(stats?.p95),"95% of observed requests reached response headers within this duration. This excludes browser rendering.","Compare the slowest requests with identity, bank, model and payment spans."],
+    ["p95","Request p95",ms(stats?.p95),"95% of observed requests across reporting workers reached response headers within this duration. This excludes browser rendering.","Compare the slowest requests with identity, bank, model and payment spans."],
     ["flags","Signals flagged",stats?active:"—","Number of security checks currently at review or alert level. One request may affect several checks.","Expand each flagged signal for its threshold, evidence and recommended response."]
   ]){
     const box=explain("metrics","metric-"+key,label,meaning,action);
     readout(box,value,"","");
   }
   entries=stats?.entries||[];
-  byId("views-note").textContent=stats?"":"No recent observer data. Start the local observer and enable --telemetry to see requests.";
+  byId("views-note").textContent=stats?"":data.environment==="cloud"?"No private cloud snapshot. Check the API exporter, collector and reader settings.":"No recent observer data. Start the local observer and enable --telemetry to see requests.";
   byId("views-note").hidden=Boolean(stats);
   const select=byId("selected");
   const prior=select.value;

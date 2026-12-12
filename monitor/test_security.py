@@ -39,7 +39,7 @@ def test_route_categories(path, method, code, expected):
 
 def test_threshold_and_expiry(tmp_path):
     path = tmp_path / "local.json"
-    agent = Agent("https://unused.invalid", report=path)
+    agent = Agent("http://127.0.0.1:8080", report=path)
     history = Window()
 
     def report():

@@ -7,6 +7,7 @@ import re
 import secrets
 import ssl
 import time
+from contextlib import asynccontextmanager, suppress
 
 import httpx
 from fastapi import FastAPI, Request, Response
@@ -22,7 +23,7 @@ PATH = "/v1/snapshots"
 def secure_origin(value):
     try:
         url = origin(value)
-        if url.startswith("https://") and "@" not in value:
+        if url.startswith("https://") and not any(c in value for c in "@?#"):
             return url
     except (ValueError, httpx.InvalidURL):
         pass
@@ -59,7 +60,23 @@ def create_collector():
         bank_id(os.getenv("MONITOR_BANK_ORIGIN", "")),
         int(os.getenv("MONITOR_EXPECTED_WORKERS", "1")),
     )
-    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+
+    async def expire_idle():
+        while True:
+            await asyncio.sleep(5)
+            pool.expire(int(time.time()))
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        task = asyncio.create_task(expire_idle())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(lifespan=lifespan, openapi_url=None, docs_url=None, redoc_url=None)
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
     @app.api_route(PATH, methods=["GET", "PUT"])

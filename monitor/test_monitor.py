@@ -175,7 +175,7 @@ def test_telemetry_filters_and_budget(tmp_path):
     traffic = {key: aggregate([]) for key in ROUTES.values()}
     traffic["chat"] = aggregate(samples)
     publish(path, traffic, Usage(calls=80, reserved_eur=8.0, limit_eur=10.0))
-    agent = Agent(TARGET, report=path)
+    agent = Agent("http://127.0.0.1:8080", report=path)
     data = agent.snapshot()
     assert data["telemetry"]["chat"] == {
         "total": 3,

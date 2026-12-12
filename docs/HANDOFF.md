@@ -2,6 +2,10 @@
 
 Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pull/11) added the working local environment, live API compatibility fixes, tests and containers. [Issue #3](https://github.com/jkcg-learning/raksha-bank/issues/3) remains open for full application acceptance.
 
+## Cloud monitoring
+
+The [operator handoff](../monitor/CLOUD.md) covers the Local and Cloud views. Public homepage and readiness checks need no bank credentials. Private metrics, logs, traces and protection status require an observed API worker, a separate HTTPS collector and a laptop read credential. The default Railway startup leaves export disabled. Confirm coverage in the selected environment before interpreting a zero count.
+
 ## Local chatbot and dashboard integration
 
 The [Codex demo](CHAT_SECURITY.md) runs with `make codex`. It includes a real CLI driver, synthetic bank and private observer. The operator view has 21 signal categories and shows scan freshness, interval, session pauses and stale review closures. Admin chat can prioritize active categories. Session pauses use database-backed counters, independently of model availability. The regular stack still uses Mistral and its billing hold continues. See [verification](VERIFICATION.md) for test scope.

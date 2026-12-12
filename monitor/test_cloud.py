@@ -234,3 +234,74 @@ def test_export_fault_is_off_request_path(tmp_path):
         assert publisher.calls >= 2
         assert client.get("/api/session").json() == {"ok": True}
         assert not path.exists()
+
+
+def test_mixed_coverage_does_not_clear_alerts(config):
+    pool = Pool(bank_id(BANK), 2)
+    feed = CloudFeed(BANK)
+    agent = Agent(BANK, feed=feed)
+    with patch("monitor.pool.time.time", return_value=NOW):
+        assert pool.put(frame("a", [8, 8, 8], 401))
+        assert pool.put(frame("b", [2]))
+        feed.view = pool.view()
+        assert "Failed sign-ins" in agent.snapshot()["warnings"]
+    with patch("monitor.pool.time.time", return_value=NOW + 21):
+        assert pool.put(frame("b", [4]))
+        feed.view = pool.view()
+        result = agent.snapshot()
+        assert result["link"]["state"] == "partial"
+        assert "login" in agent.active
+        assert all(row["state"] == "partial" for row in result["security"])
+        assert pool.put(frame("a", [2]))
+        feed.view = pool.view()
+        assert agent.snapshot()["link"]["state"] == "online"
+        assert "login" not in agent.active
+
+
+def test_protection_aggregates_only_reporting_workers():
+    from monitor.observe import Protection
+
+    pool = Pool(bank_id(BANK), 2)
+    with patch("monitor.pool.time.time", return_value=NOW):
+        for worker, interval in (("a", 2), ("b", 10)):
+            data = frame(worker, [10])
+            data.report.protection = Protection(
+                last_scan=NOW - interval,
+                assessed=NOW,
+                flagged=0,
+                interval=interval,
+                holds=2,
+                closed_reviews=3,
+                pauses_enabled=True,
+            )
+            assert pool.put(data)
+        guard = pool.view().report.protection
+        assert (guard.last_scan, guard.interval) == (NOW - 10, 2)
+        assert (guard.holds, guard.closed_reviews) == (4, 6)
+
+
+def test_cli_environment_separation(monkeypatch, capsys):
+    from monitor.__main__ import main
+
+    monkeypatch.delenv("MONITOR_READ_TOKEN", raising=False)
+    for args in (
+        ["--target", BANK, "--telemetry"],
+        ["--cloud", BANK, "--demo"],
+        ["--cloud", BANK, "--chat-rounds", "1"],
+        ["--target", BANK, "--cloud", COLLECTOR],
+        ["--cloud", BANK],
+    ):
+        monkeypatch.setattr("sys.argv", ["monitor", *args])
+        with pytest.raises(SystemExit) as error:
+            main()
+        assert error.value.code == 2
+    with pytest.raises(ValueError):
+        Agent(BANK, report="unused")
+    monkeypatch.setattr(
+        "sys.argv", ["monitor", "--cloud", BANK, "--public-only", "--once"]
+    )
+    with patch.object(Agent, "services", return_value=None), pytest.raises(SystemExit):
+        main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["environment"] == "cloud" and data["link"]["state"] == "off"
+    assert data["telemetry"] is None

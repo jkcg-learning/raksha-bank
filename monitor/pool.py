@@ -6,8 +6,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .observe import ROUTES, Summary, Traffic
-from .security import RULES, Security
+from .observe import ROUTES, Protection, Summary, Traffic
+from .security import RULES, Security, detections
 
 TTL = 20
 MAX_WORKERS = 16
@@ -126,8 +126,28 @@ def pooled(frames):
         capped=any(w.capped for w in windows),
     )
     # The model meter lives in one shared database. Never sum replica copies.
-    latest = max(frames, key=lambda f: f.report.at).report
-    return Summary(at=latest.at, security=security, usage=latest.usage, **traffic)
+    latest = max(
+        frames,
+        key=lambda f: (f.report.at, f.report.usage.calls if f.report.usage else -1),
+    ).report
+    guards = [f.report.protection for f in frames]
+    guard = None
+    if all(guards):
+        guard = Protection(
+            last_scan=min(g.last_scan or 0 for g in guards) or None,
+            assessed=min(g.assessed or 0 for g in guards) or None,
+            flagged=sum(
+                c["state"] in ("failed", "warning")
+                for c in detections({"security": {"counts": security.counts}})
+            ),
+            interval=min(g.interval for g in guards),
+            holds=sum(g.holds for g in guards),
+            closed_reviews=sum(g.closed_reviews for g in guards),
+            pauses_enabled=all(g.pauses_enabled for g in guards),
+        )
+    return Summary(
+        at=latest.at, security=security, usage=latest.usage, protection=guard, **traffic
+    )
 
 
 class Pool:

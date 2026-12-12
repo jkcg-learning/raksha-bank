@@ -72,6 +72,11 @@ def main():
         help="HTTPS bank origin for the private collector, optionally alongside a local --target",
     )
     parser.add_argument(
+        "--public-only",
+        action="store_true",
+        help="Check only cloud homepage and readiness until a collector is provisioned",
+    )
+    parser.add_argument(
         "--interval",
         type=int,
         default=30,
@@ -116,10 +121,14 @@ def main():
             "Only a loopback --target may use local telemetry or accompany --cloud"
         )
     cloud = None
+    if args.public_only and not args.cloud:
+        parser.error("--public-only requires --cloud")
     if args.cloud:
         try:
             cloud = Agent(
-                args.cloud, interval=args.interval, feed=CloudFeed(args.cloud)
+                args.cloud,
+                interval=args.interval,
+                feed=None if args.public_only else CloudFeed(args.cloud),
             )
         except (ValueError, OSError):
             parser.error(

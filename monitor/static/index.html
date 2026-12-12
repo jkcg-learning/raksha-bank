@@ -21,6 +21,22 @@
     <div><p class="kicker">Security operations</p><h1>Bank overview</h1></div>
     <div class="sync"><span id="stamp"></span><button id="refresh" title="Reload recorded results without running new probes">Refresh view</button></div>
   </div>
+  <section id="connection" aria-label="Monitoring source" hidden>
+    <nav id="environments" aria-label="Bank environment">
+      <a href="/?environment=local" id="local-view">Local</a>
+      <a href="/?environment=cloud" id="cloud-view">Cloud</a>
+    </nav>
+    <div class="source"><small>Bank origin</small><strong id="bank-origin"></strong></div>
+    <div class="source"><small>Telemetry</small><span id="connection-state" role="status"></span></div>
+    <div class="source"><small>Last snapshot</small><strong id="last-seen"></strong></div>
+    <details id="workers" hidden>
+      <summary>Reporting API workers <span class="ms" id="worker-count"></span></summary>
+      <div class="explain">
+        <p>Each row shows a temporary worker reference, snapshot time, request count and server errors. Workers stop contributing after 20 seconds. Counts cover each worker’s latest five-minute window.</p>
+        <div id="worker-list"></div>
+      </div>
+    </details>
+  </section>
   <section id="notice" role="status">Waiting for the local agent…</section>
   <div id="body" hidden>
     <section class="protection" aria-label="Automatic protection">
@@ -36,7 +52,7 @@
       <p class="note">Select a row for thresholds and response guidance. A signal alone cannot establish malicious activity.</p>
     </section>
     <section class="observability" id="requests">
-      <div class="section-title"><h2>Request observability</h2><small>Single worker · 5 min</small></div>
+      <div class="section-title"><h2>Request observability</h2><small id="coverage">Last 5 min</small></div>
       <p class="note" id="views-note" hidden></p>
       <div id="views" role="group" aria-label="Observability views">
         <button data-view="metrics" aria-pressed="true" aria-controls="metrics">Metrics</button>
@@ -47,7 +63,7 @@
       <div id="logs" hidden>
         <label>Filter by signal <select id="filter"><option value="">All requests</option></select></label>
         <div id="logs-help"></div><div id="entries"></div>
-        <p class="note">Latest 40 requests · Select a row to inspect its local trace. Identifiers expire with the sample.</p>
+        <p class="note">Latest 40 requests · Select a row to inspect its trace. Identifiers expire with the sample.</p>
       </div>
       <div id="traces" hidden>
         <label>Request <select id="selected"></select></label>

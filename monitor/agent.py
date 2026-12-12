@@ -43,8 +43,12 @@ class Agent:
         report=None,
         feed=None,
     ):
-        if feed is not None and (report is not None or demo or codex):
-            raise ValueError("Cloud telemetry cannot use a local report")
+        local = urlsplit(target).hostname in LOCAL_HOSTS
+        if feed is not None and (report is not None or demo or codex or rounds):
+            raise ValueError("Cloud telemetry requires a separate read-only agent")
+        if report and not local:
+            raise ValueError("A local snapshot requires a loopback bank")
+        self.environment = "local" if local and not feed else "cloud"
         self.feed = feed
         self.connection = "connecting"
         self.target = target
@@ -212,6 +216,10 @@ class Agent:
                     "Model reservations reached 80% of the configured allowance."
                 )
         checks = detections(telemetry)
+        if link["state"] == "partial":
+            for check in checks:
+                if check["state"] == "ok":
+                    check["state"] = "partial"
         if telemetry and telemetry.get("security") is None:
             warnings.append(
                 "Security signals unavailable. Verify the observer version and restart it."
@@ -252,9 +260,7 @@ class Agent:
         return {
             "link": link,
             "target": self.target,
-            "environment": "cloud"
-            if self.feed or urlsplit(self.target).hostname not in LOCAL_HOSTS
-            else "local",
+            "environment": self.environment,
             "security": checks,
             "at": now,
             "demo": self.demo,
@@ -274,12 +280,10 @@ class Agent:
 
 
 def dashboard(agent, cloud=None):
-    sources = {
-        "cloud"
-        if agent.feed or urlsplit(agent.target).hostname not in LOCAL_HOSTS
-        else "local": agent
-    }
+    sources = {agent.environment: agent}
     if cloud:
+        if agent.environment != "local" or cloud.environment != "cloud":
+            raise ValueError("Expected distinct local and cloud targets")
         sources["cloud"] = cloud
 
     @asynccontextmanager
@@ -323,7 +327,7 @@ def dashboard(agent, cloud=None):
         data = source.snapshot()
         data["environments"] = list(sources)
         if cloud and source is not cloud:
-            data["cloud_state"] = cloud.feed.state()
+            data["cloud_state"] = cloud.feed.state() if cloud.feed else "off"
         return data
 
     @app.get("/")
