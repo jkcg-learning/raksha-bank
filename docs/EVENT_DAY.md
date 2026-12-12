@@ -30,7 +30,7 @@ Use the [team rotation](TEAM.md). Work in parallel once the owner accepts the on
 
 - [ ] Confirm at least three members, the team login and the Red/Blue pool privately. Assign A, B, C and backups. Add only consenting public team details to [TEAM.md](TEAM.md).
 - [ ] Obtain the full bank specification, required service level, API documentation, practice-bank details, and scoring rules.
-- [ ] Confirm what organizer material may be shared publicly. Keep restricted documents and credentials out of this public repository.
+- [ ] Confirm what organizer material may be shared publicly. Keep restricted documents and credentials out of Git.
 - [ ] File an issue for the proposed build with acceptance checks and non-goals. Record Do now, Defer or Won't do. Confirm the scope with the owner before building.
 
 ## 2. Resolve integration questions
@@ -51,10 +51,10 @@ Record answers with their source privately and mark unresolved fields explicitly
 
 ## 3. Agree the build approach
 
-- [ ] Confirm one application shape and stack, then a repository layout, based on the received contract and team skills.
+- [ ] Review the [existing application and integration references](HANDOFF.md) against the received contract. Assign owners to any gaps.
 - [ ] Compare the available accounts with the actual requirements. Resolve outstanding access, quota and approval gaps with the owner.
 - [ ] Reconcile the [permission matrix](PRODUCT.md#proposed-permission-matrix) with the full contract and agree how the server will validate both website and chatbot operations.
-- [ ] Write the real development, check, and deployment commands once the stack exists. Replace this preparation-only onboarding at that point.
+- [ ] Run the [local checks](HANDOFF.md#local-checks). Document deployment commands only after verifying them in an authorized environment.
 - [ ] Set up a small working slice against the practice bank before expanding to every required operation.
 
 ## 4. Build and verify on site

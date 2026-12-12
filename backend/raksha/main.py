@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from . import schemas
 from .config import settings
 from .db import Base, BrowserSession, Meter, RateWindow, User, make_session_factory
-from .domain import Banking, clean, public_user
+from .domain import Banking, clean, public_page, public_user
 from .master import MasterBank, items
 from .security import (
     DUMMY_HASH,
@@ -65,7 +65,8 @@ def authenticated(request: Request, db: DB, browser: Browser) -> User:
         raise BankError(401, "login", "Log in to use your bank account.")
     me = request.app.state.master.call("GET", "/v1/me", unseal(actor.encrypted_token))
     if (
-        me.get("user_id") != actor.id
+        not isinstance(me, dict)
+        or me.get("user_id") != actor.id
         or me.get("role") != actor.role
         or me.get("status") != "active"
     ):
@@ -242,7 +243,8 @@ def create_app() -> FastAPI:
             raise BankError(401, "credentials", "The username or password is incorrect.")
         me = app.state.master.call("GET", "/v1/me", unseal(user.encrypted_token))
         if (
-            me.get("status") != "active"
+            not isinstance(me, dict)
+            or me.get("status") != "active"
             or me.get("user_id") != user.id
             or me.get("role") != user.role
         ):
@@ -319,7 +321,7 @@ def create_app() -> FastAPI:
         """Read only the authorized account's transaction history."""
         banking = Banking(db, app.state.master, actor)
         source = banking.account(banking.target(target_id))
-        return clean(
+        return public_page(
             app.state.master.call(
                 "GET", f"/v1/accounts/{source['account_id']}/transactions", banking.token
             )
@@ -349,7 +351,8 @@ def create_app() -> FastAPI:
         """Execute a session-bound payment draft with retry-safe idempotency."""
         banking = Banking(db, app.state.master, actor)
         draft = banking.reviewed(browser, confirmation_id, "web", target_id)
-        return banking.confirm(browser, draft)
+        result = banking.confirm(browser, draft)
+        return {**result, "confirmation_id": draft.id}
 
     @app.post("/api/advisor/reset")
     def reset_advisor(actor: Actor, db: DB, browser: Browser) -> dict[str, bool]:
@@ -383,7 +386,7 @@ def create_app() -> FastAPI:
         """List the authorized account's scheduled payments."""
         banking = Banking(db, app.state.master, actor)
         account = banking.account(banking.target(target_id))
-        return clean(
+        return public_page(
             app.state.master.call(
                 "GET", f"/v1/accounts/{account['account_id']}/scheduled", banking.token
             )
@@ -465,7 +468,7 @@ def create_app() -> FastAPI:
     def documents(actor: Actor, db: DB, target_id: str | None = None) -> Any:
         """List the current client's documents."""
         banking = Banking(db, app.state.master, actor)
-        return clean(banking.documents(banking.target(target_id)))
+        return public_page(banking.documents(banking.target(target_id)))
 
     @app.get("/api/documents/{document_id}")
     def document(document_id: str, actor: Actor, db: DB, target_id: str | None = None) -> Any:
@@ -499,7 +502,9 @@ def create_app() -> FastAPI:
     def admin_list(actor: Actor) -> Any:
         """List user administration data without exposing any credentials."""
         require_admin(actor)
-        return clean(app.state.master.call("GET", "/v1/admin/users", unseal(actor.encrypted_token)))
+        return public_page(
+            app.state.master.call("GET", "/v1/admin/users", unseal(actor.encrypted_token))
+        )
 
     @app.post("/api/admin/users")
     def admin_create(

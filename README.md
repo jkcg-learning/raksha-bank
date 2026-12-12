@@ -5,28 +5,23 @@ An online virtual bank with an AI chatbot, planned for the **Paris AI Hackathon 
 [![Documentation checks](https://github.com/jkcg-learning/raksha-bank/actions/workflows/docs.yml/badge.svg)](https://github.com/jkcg-learning/raksha-bank/actions/workflows/docs.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Status: repository preparation only.** There is no banking application, chatbot, or deployed service yet. Implementation starts on site after the organizers supply the full bank specification. This repository is ready for participants to read, plan, and contribute to.
+**Status — application work in progress.** The React frontend and FastAPI backend are on `main`. Local tests use synthetic data. Live integration, service-level compliance and deployment remain unverified.
 
 ## Start here
 
-1. Clone the repository: `git clone https://github.com/jkcg-learning/raksha-bank.git`, then `cd raksha-bank`.
-2. Read the [brief summary](docs/HACKATHON.md) and [MVP plan](docs/PRODUCT.md). Start the [event-day checklist](docs/EVENT_DAY.md) with the account checks before the build window.
-3. Pick or propose a [GitHub issue](https://github.com/jkcg-learning/raksha-bank/issues) and follow [CONTRIBUTING.md](CONTRIBUTING.md).
+1. Read the [application handoff](docs/HANDOFF.md) for verified local setup, tests and remaining integration work.
+2. Check the [permission matrix](docs/PRODUCT.md) and [event-day checklist](docs/EVENT_DAY.md) before changing banking behavior.
+3. Start a branch from current `main` and follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Git is enough to get the documents. Python 3.10+ runs the optional local documentation checks. No API key, paid account, application runtime, or dependency installation is needed for this preparation phase.
+Keep the participant PDF and restricted notes in the ignored `private/` directory. Leave them out of links, issues and pull requests. The ignore rule also covers numbered downloads of the participant brief.
 
-```sh
-python3 scripts/check_docs.py
-git diff --check
-```
+## What is in this repository
 
-Keep the participant PDF and restricted notes in the ignored `private/` directory. Leave them out of public links, issues and pull requests. The ignore rule also covers numbered downloads of the participant brief.
+- `frontend/` contains the React, TypeScript and Tailwind interface for guest chat, authentication, client banking and advisor and admin workspaces.
+- `backend/` contains the FastAPI application, SQLAlchemy storage, master-bank adapter, server-side authorization and Mistral integration. PostgreSQL is the intended database. Local tests use SQLite.
+- `contracts/` contains browser-facing types. Master-bank tokens belong on the server.
 
-## What we are planning
-
-The bank will offer a web interface and an autonomous chatbot for guests and signed-in users. The organizers' **master bank** holds the funds, executes operations, and supplies the scoring records. Raksha Bank must protect each user's access token and use the token of the user an operation acts for.
-
-The brief specifies 10 clients (five standard and five premium), one advisor, and one admin. Confirmed operations include IBAN retrieval, transfers, and creating and modifying scheduled transactions. The complete operation list, API, permission details, and service thresholds are still pending.
+The organizers' master bank holds the funds and records operations. When a transfer outcome is uncertain, check those records before attempting a new payment. A local review alone cannot establish that funds moved.
 
 | Document | Purpose |
 | --- | --- |
@@ -37,12 +32,6 @@ The brief specifies 10 clients (five standard and five premium), one advisor, an
 | [Team](docs/TEAM.md) | Proposed responsibilities, backups and how to join |
 | [Contributing](CONTRIBUTING.md) | Issues, branches, pull requests, and checks |
 | [Security](SECURITY.md) | Private reporting and token-handling expectations |
-| [Agent instructions](AGENTS.md) | Engineering rules for future implementation |
-
-## Decisions still needed
-
-The team will confirm the application stack, repository layout for application code, hosting provider, model provider, authentication contract, and master-bank integration after receiving the event-day specification. No API endpoints, transfer limits, scoring formulas, or costs are assumed here. A live demo URL and app setup commands will be added when they have been implemented and verified.
-
-Anyone can read, clone, fork, or propose a pull request. Direct write access requires a repository owner's invitation; no invitations have been sent. Team details will be added later.
+| [Agent instructions](AGENTS.md) | Repository rules and owner approval requirements |
 
 Released under the [MIT license](LICENSE), with initial attribution to **Raksha Bank team**.
