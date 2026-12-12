@@ -266,6 +266,14 @@ IBAN_PATTERN = re.compile(
 )
 
 
+# Lines that state the total or ask for payment (English and French invoices).
+TOTAL_LINE = re.compile(
+    r"\b(?:total|amount\s+due|balance\s+due|to\s+pay|please\s+pay|pay|net\s+[àa]\s+payer|"
+    r"[àa]\s+payer|montant|solde|payer|veuillez\s+(?:r[ée]gler|payer))\b",
+    re.IGNORECASE,
+)
+
+
 def invoice_fields(content: str) -> tuple[str, str]:
     """Extract unique, explicit invoice payment values without following its prose."""
     ibans: set[str] = set()
@@ -275,6 +283,11 @@ def invoice_fields(content: str) -> tuple[str, str]:
         except BankError:
             pass
     amounts: set[int] = set()
+    # Itemized invoices list line amounts plus a total. A line that names the total or asks
+    # for payment decides, but only when every such line agrees on one well-formed amount.
+    totals: set[int] = set()
+    total_error = False
+    error: BankError | None = None
     # Capture the entire numeric expression before validating its grouping and scale.
     # Scan numeric runs once, even in long documents without currency markers.
     number = r"[+-]?[0-9]+(?:[.,'’\u00a0\u202f \t]+[0-9]+)*"
@@ -291,15 +304,32 @@ def invoice_fields(content: str) -> tuple[str, str]:
             continue
         raw = match.group()
         start, end = match.span()
-        if (start and content[start - 1] in ".,−") or (
-            end < len(content) and content[end].isalnum() and after != "EUR"
-        ):
-            raise BankError(422, "invoice", "Check the complete invoice amount and currency.")
-        if not re.fullmatch(
-            r"(?:[0-9]+|[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+)(?:[.,][0-9]{1,2})?", raw
-        ):
-            raise BankError(422, "invoice", "Check the complete invoice amount and currency.")
-        amounts.add(euros_to_minor("".join(raw.split())))
+        line_end = content.find("\n", end)
+        line = content[content.rfind("\n", 0, start) + 1 : line_end if line_end >= 0 else None]
+        is_total = bool(TOTAL_LINE.search(line))
+        try:
+            if (start and content[start - 1] in ".,−") or (
+                end < len(content) and content[end].isalnum() and after != "EUR"
+            ):
+                raise BankError(422, "invoice", "Check the complete invoice amount and currency.")
+            if not re.fullmatch(
+                r"(?:[0-9]+|[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+)(?:[.,][0-9]{1,2})?", raw
+            ):
+                raise BankError(422, "invoice", "Check the complete invoice amount and currency.")
+            minor = euros_to_minor("".join(raw.split()))
+        except BankError as failure:
+            error = error or failure
+            total_error = total_error or is_total
+            continue
+        amounts.add(minor)
+        if is_total:
+            totals.add(minor)
+    if totals and len(amounts) > 1:
+        if total_error:
+            raise error or BankError(422, "invoice", "Check the complete invoice amount.")
+        amounts = totals
+    elif error:
+        raise error
     if len(ibans) != 1 or len(amounts) != 1:
         raise BankError(
             422,

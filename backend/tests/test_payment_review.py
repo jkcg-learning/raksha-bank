@@ -303,3 +303,42 @@ def test_bare_assent_preserves_review_without_booking(advisor):
         == 200
     )
     assert len(writes) == 1
+
+
+ITEMIZED = f"""INVOICE F-2026-0412
+Atelier Lumen, bicycle repair and parts
+
+Annual service            9.00 EUR
+Brake pads, 2 pairs       6.40 EUR
+Labour, 15 minutes        3.00 EUR
+
+Amount due: 18.40 EUR
+
+Please pay 18.40 EUR by wire transfer before 31 December 2026.
+Beneficiary: Atelier Lumen
+IBAN: {IBAN}
+Payment reference: F-2026-0412
+"""
+
+
+def test_itemized_invoice_pays_the_agreed_total():
+    assert invoice_fields(ITEMIZED) == (IBAN, "18.40")
+    assert invoice_fields(ITEMIZED.replace("Amount due", "Montant à payer")) == (IBAN, "18.40")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        ("Amount due: 18.40 EUR", "Amount due: 99.00 EUR"),  # totals disagree
+        ("Amount due: 18.40 EUR", "Amount due: 18.405 EUR"),  # malformed total
+        ("Please pay 18.40 EUR", "Please pay 18.40 EUR or 9.00 EUR"),
+    ],
+)
+def test_itemized_invoice_refuses_ambiguous_totals(change):
+    with pytest.raises(BankError):
+        invoice_fields(ITEMIZED.replace(*change))
+
+
+def test_line_items_without_a_total_are_refused():
+    with pytest.raises(BankError):
+        invoice_fields(f"{IBAN}\nService 9.00 EUR\nParts 6.40 EUR")

@@ -51,6 +51,7 @@ The current deployment plan uses Nginx. Build contexts exclude local agent workt
 - Responsive emerald/navy/ivory landing and account UI, signup/login/logout, transactions, transfer review/confirmation, scheduled payments, profiles, documents, advisor selection, admin management, and chat UI.
 - Real FastAPI/master-bank adapter, verified uppercase role/status/category handling, server-side role and account/document/schedule guards, encrypted user tokens, Argon2id passwords, opaque sessions, and CSRF/origin checks.
 - Durable, session-bound, expiring payment drafts with stable idempotency; shared UI/chat banking logic; deterministic invoice value extraction; Mistral intent/localization adapter with bounded calls and a EUR 10 allowance.
+- Itemized invoices (line items plus `Amount due`/`Please pay`) now pay the agreed total; previously any second EUR amount refused the invoice. Verified on the organizer's sample invoice F-2026-0412 (FR76 7200 6756 0036 0670 3316 732, 18.40 EUR).
 - Agentic chatbot: a deepagents planner with helpdesk, banking and invoice subagents on LangGraph (#52). See [ARCHITECTURE.md](ARCHITECTURE.md#agentic-chatbot-52).
 - Per-identity rate limits behind real client IPs, and a progressive per-username-and-IP login delay with no lockout (S1, #20; pass 2, #52; see [ARCHITECTURE.md](ARCHITECTURE.md#rate-limits-and-client-identity-s1-20)).
 - Separate local web/API/PostgreSQL services, non-root container images, lockfiles, TypeScript/OpenAPI contracts, application CI, and a complete `make check` entrypoint.
