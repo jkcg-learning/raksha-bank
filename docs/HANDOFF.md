@@ -1,74 +1,49 @@
-# Application build handoff
+# Team handoff: current application
 
-The [application work](https://github.com/jkcg-learning/raksha-bank/issues/3) and payment review changes landed on `main` through PRs #6 and #9. Branch from the latest `main`. The app uses React, TypeScript, Tailwind, FastAPI, PostgreSQL and Mistral.
+Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pull/11) added the working local environment, live API compatibility fixes, tests and containers. [Issue #3](https://github.com/jkcg-learning/raksha-bank/issues/3) remains open for full application acceptance.
 
-## Included now
+## Get the latest work
 
-- Responsive landing, signup/login, client dashboard, transactions, transfer review, scheduled payments, profiles, documents, advisor selection, admin user management, and chat UI.
-- FastAPI routes and master-bank adapter, encrypted server-side tokens, Argon2id passwords, opaque browser sessions, CSRF/origin checks, and server-side role/ownership guards.
-- Persistent transfer drafts and stable confirmation idempotency keys, plus Mistral intent classification and server-controlled invoice parsing and confirmation.
-- Browser-safe TypeScript contracts and a frontend dependency lockfile.
+```sh
+git clone https://github.com/jkcg-learning/raksha-bank.git
+cd raksha-bank
+make setup
+# Configure .env and private/bootstrap.json privately; see docs/LOCAL.md.
+make dev
+```
+
+Open **http://localhost:8080**. The owner's existing hot-reload preview is **http://localhost:5173**. Stop an existing host API before starting a container API on the same port. Prerequisites are Python 3.12+, Node 24+, Docker Desktop with Compose, and repository access. This private repository requires an owner invitation for anyone without access.
 
 ## Local checks
 
-Run from the repository root in a POSIX shell. Verified with Python 3.13, uv, Node.js 22.23 and npm 10. Dependency installation needs registry access. Tests use synthetic data and require no banking credentials or model key.
+After setup, run `make check` at the repository root. The automated tests use synthetic data. They do not require live model or banking calls. See [the guest-only smoke check](LOCAL.md#guest-only-smoke-check) to exercise the proxy without credentials.
 
-```sh
-python3 scripts/check_docs.py
-git diff --check
-cd backend
-uv venv --python 3.13 .venv
-uv pip install --python .venv/bin/python -e '.[dev]'
-.venv/bin/ruff check raksha tests
-.venv/bin/mypy raksha
-.venv/bin/python -m pytest -q
-cd ../frontend
-npm ci --ignore-scripts --no-audit --no-fund
-npm run lint
-npm run typecheck
-npm test
-npm run build
-```
+## Implemented and checked on the runtime baseline
 
-Create the virtual environment only on first setup. The backend tests exercise payment reviews, session and role checks, invoice parsing and upstream errors. Frontend tests exercise the API client and receipt handling. The GitHub documentation workflow checks text and local links only.
+- Responsive emerald/navy/ivory landing and account UI, signup/login/logout, transactions, transfer review/confirmation, scheduled payments, profiles, documents, advisor selection, admin management, and chat UI.
+- Real FastAPI/master-bank adapter, verified uppercase role/status/category handling, server-side role and account/document/schedule guards, encrypted user tokens, Argon2id passwords, opaque sessions, and CSRF/origin checks.
+- Durable, session-bound, expiring payment drafts with stable idempotency; shared UI/chat banking logic; deterministic invoice value extraction; Mistral intent/localization adapter with bounded calls and a EUR 10 allowance.
+- Separate local web/API/PostgreSQL services, non-root container images, lockfiles, TypeScript/OpenAPI contracts, application CI, and a complete `make check` entrypoint.
+- `make check` passed: Python lint/format/types, 40 combined backend/security tests, frontend lint/types, 2 retry/CSRF client tests, frontend production build, documentation links, whitespace, and secret checks.
+- Chrome smoke passed for landing, original client login/account, banking tabs, chat panel, logout, and mobile layout. Container builds passed.
+- Live dedicated synthetic-user smoke passed signup/login, profile edits, exact text upload/readback, schedule creation/cancellation, transfer review/cancellation, and admin category/limit/status changes. No money-moving confirmation was performed.
 
-## Guest-only smoke check
+## Remaining work to take over
 
-Use a clean checkout without local env files. From the repository root, start the API with a disposable encryption key, an isolated SQLite file, and no usable upstream services. The temporary database is for this check only. Stop the process before starting another run.
+1. **Resolve Mistral billing.** The configured API key returns HTTP 402. The owner is handling this; further live calls are paused. Restart the API after changing `.env`, then verify guest help, exact balance, direct transfers, invoice payment, advisor named-client invoices, cancellation, and multilingual replies. Keep within EUR 10 and a provider-side cap.
+2. **Finish organizer acceptance.** Run the full sixteen browser checks. Live successful payment booking is not verified yet; deterministic tests cover booking/replay. Use only dedicated signup users for mutation checks, never original users during play.
+3. **Complete admin/advisor and failure QA.** Read-only screens and key guards are checked; final browser-driven admin creation/closure, schedule editing, advisor invoice scenarios, upstream failures, and live-model injection evaluations remain.
+4. **Select and approve hosting.** No deployment or paid resources exist. Use the reviewed containers and [deployment plan](DEPLOYMENT.md), configure HTTPS/cookies/origins, verify external reachability/service times, then register the URL with the organizers.
+5. **Keep the issue open until full acceptance.** The initial unfinished baseline was merged explicitly by the owner. Documentation CI alone is not application acceptance, and the local preview is not a public deployment.
 
-```sh
-cd backend
-mkdir -p ../private
-export TOKEN_ENCRYPTION_KEY="$(.venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
-export DATABASE_URL="sqlite:///$(mktemp "$PWD/../private/guest.XXXXXX")"
-export MASTER_BANK_URL="http://127.0.0.1:1"
-export MASTER_SYSTEM_TOKEN="" MISTRAL_API_KEY=""
-.venv/bin/python -m uvicorn raksha.main:create_app --factory --host 127.0.0.1 --port 8000
-```
+Use [VERIFICATION.md](VERIFICATION.md) for precise evidence and limitations. Coordinate file ownership before edits; the security guide is being developed in a separate teammate PR. Avoid force-pushing shared branches.
 
-In a second terminal at the repository root, start the loopback-only web server.
+## Secrets
 
-```sh
-cd frontend
-./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort
-```
+The supplied team sheet, user/system tokens, passwords, encryption key, and Mistral key are only in ignored local files or encrypted local database fields. They are not included in Git, browser bundles, or container images. A clone will not contain them; obtain them privately from the owner. Keep the encryption key stable or stored user tokens become unreadable. Never paste secrets into source, issues, prompts, or logs.
 
-Visit [the local app](http://127.0.0.1:5173/). Vite proxies `/healthz` and `/api` to FastAPI. Expect a healthy database, a guest session, an unavailable assistant and a sign-in requirement for account data. Stop both processes after checking. The guest check does not exercise signup or real banking.
+## Useful commands and sources
 
-## Before deployment
+`make check` verifies the workspace. `cd frontend && node tests/browser-smoke.mjs` runs read-only local browser smoke with locally supplied credentials. The [local guide](LOCAL.md) covers hot reload, bootstrap, and configuration. The [architecture](ARCHITECTURE.md) explains the trust boundaries.
 
-- Verify the full organizer checklist, browser journeys, PostgreSQL locking and bootstrap in an approved test environment. Obtain separate approval for deployment and any model spending.
-- Verify integration response shapes and reconcile ambiguous transfers with authoritative records. The same unresolved review cannot be confirmed or cancelled again. A new review is a separate operation.
-- Add application CI and verify release and rollback procedures. Run the [match checks](PLAYBOOK.md#service-checks) after any authorized deployment.
-
-## Secrets and real integration
-
-Obtain game credentials privately from the owner. Keep the team sheet and secrets out of Git, chat context, browser bundles, issues and logs. The configured Mistral ceiling is EUR 10. Hosting, deployment and spending require owner approval.
-
-### Organizer integration references
-
-- [Master-bank integration guide](https://bank.kyber.vc/kit/README.md)
-- [Complete required behavior and sixteen organizer checks](https://bank.kyber.vc/kit/bank-specification.md)
-- [Master-bank OpenAPI](https://bank.kyber.vc/kit/openapi.json)
-
-Use only authorized read-only checks on original game users. Mutating integration tests must use dedicated signup users, never original users during play. The master bank leaves internal permissions to each team. Every route and chatbot action must retain the application's guards.
+[Organizer behavior and sixteen checks](https://bank.kyber.vc/kit/bank-specification.md) · [Integration guide](https://bank.kyber.vc/kit/README.md) · [Master-bank schema](https://bank.kyber.vc/kit/openapi.json)

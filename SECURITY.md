@@ -1,6 +1,6 @@
 # Security
 
-Raksha Bank is a hackathon application under development. The [local checks](docs/HANDOFF.md#local-checks) use synthetic data. Operational readiness still requires authorized integration testing.
+Raksha Bank has a locally runnable bank and chatbot integration; no public deployment exists. See [VERIFICATION.md](docs/VERIFICATION.md) for completed and pending checks. Report issues privately; the master bank intentionally leaves internal authorization to this application.
 
 ## Report a vulnerability privately
 

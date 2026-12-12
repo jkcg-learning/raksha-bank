@@ -4,7 +4,7 @@
 
 Raksha Bank will let hackathon users perform the required virtual-banking operations through a usable website and AI chatbot while enforcing their account permissions. Funds and authoritative transaction records belong to the organizers' master bank.
 
-The [application handoff](HANDOFF.md) describes the work in progress. The owner approved local review, fixes and offline tests. Provisioning, spending and deployment require separate approval.
+The owner approved the full required application: React/TypeScript/Tailwind, FastAPI, PostgreSQL, Mistral, and a EUR 10 model budget. The [full kit](https://bank.kyber.vc/kit/) is available. Hosting and deployment remain pending approval; see [VERIFICATION.md](VERIFICATION.md) for proof and blocked checks.
 
 ## Users and journeys
 
@@ -37,6 +37,15 @@ Use this matrix to review the current server guards against the [brief](HACKATHO
 “Own” refers to the client’s own records, including the source account and its schedules. A transfer can have a different recipient. Confirm which limits apply during delegation, what happens to existing sessions after a rights change, and the complete guest and signed-in function lists.
 
 For each new operation, record the allowed actor, affected account, required interface, token rule and expected master-bank result. Keep restricted contract details private. Apply the same server checks wherever an operation is offered.
+
+## Scope matrix
+
+| Stage | Included |
+| --- | --- |
+| Do now | All specified guest/client/advisor/admin journeys, real banking integration, runtime setup and tests |
+| Approved event-day MVP | Required web banking journeys; guest and authenticated chatbot; server-enforced permissions; master-bank adapter; safe error states; deployable service |
+| Pending | Mistral billing resolution, full sixteen-step acceptance, hosting selection, deployment approval, public HTTPS and registration |
+| Out of scope | A real commercial bank, real customer data, payment-rail integration, organizer-infrastructure attacks, extra personas or speculative financial products |
 
 ## Review priorities
 

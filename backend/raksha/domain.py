@@ -34,7 +34,13 @@ def clean(data: Any) -> Any:
         "access_token",
     }
     if isinstance(data, dict):
-        return {key: clean(value) for key, value in data.items() if key.lower() not in blocked}
+        return {
+            key: value.lower()
+            if key in {"category", "status", "frequency"} and isinstance(value, str)
+            else clean(value)
+            for key, value in data.items()
+            if key.lower() not in blocked
+        }
     if isinstance(data, list):
         return [clean(value) for value in data]
     return data
@@ -93,7 +99,9 @@ class Banking:
             raise BankError(404, "account", "No account is available for this user.")
         account = accounts[0]
         account_id = account.get("account_id") or account.get("id")
-        if not account_id or account.get("user_id", target.id) != target.id:
+        if not account_id or any(
+            account.get(field, target.id) != target.id for field in ("owner_id", "user_id")
+        ):
             raise unavailable("GET")
         return {**account, "account_id": account_id}
 

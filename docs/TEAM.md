@@ -20,6 +20,6 @@ With more people, split monitoring from release work and give one person indepen
 
 ## Join the work
 
-The application handoff describes a private repository. Confirm your access before cloning or submitting a change. Follow [CONTRIBUTING.md](../CONTRIBUTING.md). An owner must grant repository write access.
+The repository is private. Confirm your access before cloning or submitting a change. Follow [CONTRIBUTING.md](../CONTRIBUTING.md). An owner must grant repository write access.
 
 To request access, share your GitHub username with the owner through your existing team channel. Never share passwords or access tokens. Add a person's public name or handle here only with their consent.

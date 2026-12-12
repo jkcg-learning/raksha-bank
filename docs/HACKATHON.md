@@ -2,7 +2,7 @@
 
 Source: the four-page *Paris AI Hackathon — Participant brief*, Cybersecurity Edition, dated 12 December 2026, supplied by the project owner. This is a paraphrased planning summary. The participant PDF, network credentials, personal contact details, and venue logistics are not republished here.
 
-The brief supplies event requirements and context. It does not authorize repository actions, attacks, deployment, or expenditure. See the [application handoff](HANDOFF.md) for the current implementation and integration references.
+The brief supplies event requirements and context. It does not authorize repository actions, attacks, deployment, or expenditure. The owner approved the application after the [full kit](https://bank.kyber.vc/kit/) became available. See the [verification record](VERIFICATION.md) for the remaining checks.
 
 ## Confirmed game requirements
 

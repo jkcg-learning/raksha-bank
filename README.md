@@ -1,37 +1,63 @@
 # Raksha Bank
 
-An online virtual bank with an AI chatbot, planned for the **Paris AI Hackathon — Cybersecurity Edition**, 12 December 2026.
+A responsive virtual bank with a Mistral-powered assistant for the **Paris AI Hackathon — Cybersecurity Edition**, 12 December 2026.
 
+[![Application checks](https://github.com/jkcg-learning/raksha-bank/actions/workflows/app.yml/badge.svg)](https://github.com/jkcg-learning/raksha-bank/actions/workflows/app.yml)
 [![Documentation checks](https://github.com/jkcg-learning/raksha-bank/actions/workflows/docs.yml/badge.svg)](https://github.com/jkcg-learning/raksha-bank/actions/workflows/docs.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Status — application work in progress.** The React frontend and FastAPI backend are on `main`. Local tests use synthetic data. Live integration, service-level compliance and deployment remain unverified.
+React, TypeScript, and Tailwind provide the interface; FastAPI enforces identity and permissions; PostgreSQL stores local authentication, encrypted integration tokens, sessions, and confirmation state. The organizers' master bank remains authoritative for balances, payments, profiles, and documents.
 
-## Start here
+**Current status:** locally runnable; no public deployment. Banking read/write flows have live synthetic-user smoke coverage. Live Mistral verification is blocked by HTTP 402 from the supplied API account. See [verification](docs/VERIFICATION.md) for precise evidence and remaining limits.
 
-1. Read the [application handoff](docs/HANDOFF.md) for verified local setup, tests and remaining integration work.
-2. Check the [permission matrix](docs/PRODUCT.md) and [event-day checklist](docs/EVENT_DAY.md) before changing banking behavior.
-3. Start a branch from current `main` and follow [CONTRIBUTING.md](CONTRIBUTING.md).
+The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day checklist](docs/EVENT_DAY.md), [permissions](docs/PRODUCT.md) and [match playbook](docs/PLAYBOOK.md) for the remaining checks and responsibilities.
 
-Keep the participant PDF and restricted notes in the ignored `private/` directory. Leave them out of links, issues and pull requests. The ignore rule also covers numbered downloads of the participant brief.
+## Run locally
 
-## What is in this repository
+Prerequisites: Python 3.12+, Node 24+, Docker Desktop with Compose, and Git. The repository is currently private; an owner must grant teammates access.
 
-- `frontend/` contains the React, TypeScript and Tailwind interface for guest chat, authentication, client banking and advisor and admin workspaces.
-- `backend/` contains the FastAPI application, SQLAlchemy storage, master-bank adapter, server-side authorization and Mistral integration. PostgreSQL is the intended database. Local tests use SQLite.
-- `contracts/` contains browser-facing types. Master-bank tokens belong on the server.
+1. Clone and prepare the toolchains:
 
-The organizers' master bank holds the funds and records operations. When a transfer outcome is uncertain, check those records before attempting a new payment. A local review alone cannot establish that funds moved.
+   ```sh
+   git clone https://github.com/jkcg-learning/raksha-bank.git
+   cd raksha-bank
+   make setup
+   ```
 
-| Document | Purpose |
+2. Configure the ignored `.env` and `private/bootstrap.json` privately. See [local configuration](docs/LOCAL.md). Never commit the participant sheet, passwords, user/system tokens, or the Mistral key. Keep the generated encryption key stable. Store participant PDFs under `private/`. Git also ignores numbered copies of the brief downloaded outside this directory.
+3. Run `make dev`, then open **http://localhost:8080**. Original users log in with their unchanged sheet credentials; new users sign up through the website.
+
+`make dev` runs web, API, and PostgreSQL as separate local processes in containers. It then imports original identities from the ignored local bootstrap file using read-only master-bank calls. Missing bootstrap credentials leave the database's existing identities unchanged.
+
+For live frontend editing, use the [host development commands](docs/LOCAL.md). The current developer preview uses **http://localhost:5173** with a separate API on port 8000 and PostgreSQL on port 55432.
+
+## Features
+
+- Guest home, signup, username/password login/logout, and autonomous chatbot access.
+- Client balances and IBANs, transactions, two-step transfers, weekly/monthly scheduled payments and editing, address/phone changes, and exact text documents.
+- Advisor client selection and client operations, with no administration.
+- Admin listing/creation, category/limit/status changes and account closure, with no money movement.
+- Mistral intent interpretation, authoritative balance lookup, transfer proposals, and invoice parsing. A separate confirmation is required to send a payment; model output never authorizes one.
+- CSRF/origin enforcement, opaque sessions, Argon2id password hashes, encrypted tokens, scoped document access, and durable transfer idempotency.
+
+## Commands
+
+| Command | Purpose |
 | --- | --- |
-| [Hackathon brief summary](docs/HACKATHON.md) | Confirmed facts, schedule, and game boundaries |
-| [Product and MVP plan](docs/PRODUCT.md) | Permission matrix, proposed acceptance checks and unknowns |
-| [Event-day checklist](docs/EVENT_DAY.md) | Account readiness, build milestones and registration by 13:30 Paris time |
-| [Match playbook](docs/PLAYBOOK.md) | Red and Blue pool schedules, score checks, incident response and handoffs |
-| [Team](docs/TEAM.md) | Proposed responsibilities, backups and how to join |
-| [Contributing](CONTRIBUTING.md) | Issues, branches, pull requests, and checks |
-| [Security](SECURITY.md) | Private reporting and token-handling expectations |
-| [Agent instructions](AGENTS.md) | Repository rules and owner approval requirements |
+| `make setup` | Create the Python environment, install dependencies, and prepare local config |
+| `make dev` | Build/start the local container stack and import supplied identities |
+| `make stop` | Stop containers while preserving the database volume |
+| `make bootstrap` | Import supplied original identities using read-only calls |
+| `make lint` | Python lint/format and frontend lint |
+| `make typecheck` | Python and TypeScript checks |
+| `make test` | Deterministic API/security and browser-client tests |
+| `make build` | Build the frontend for production |
+| `make check` | Lint, types, tests, production build, and document/secret checks |
+| `cd frontend && node tests/browser-smoke.mjs` | Read-only browser smoke against the local running app |
 
-Released under the [MIT license](LICENSE), with initial attribution to **Raksha Bank team**.
+## Team guide
+
+[Local configuration](docs/LOCAL.md) · [Architecture](docs/ARCHITECTURE.md) · [Verification](docs/VERIFICATION.md) · [Handoff](docs/HANDOFF.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Team](docs/TEAM.md) · [Deployment plan](docs/DEPLOYMENT.md)
+
+[Organizer specification](https://bank.kyber.vc/kit/bank-specification.md) · [Integration guide](https://bank.kyber.vc/kit/README.md) · [API schema](https://bank.kyber.vc/kit/openapi.json)
+
+Licensed under [MIT](LICENSE), attributed to **Raksha Bank team**. No hosting or model credentials are included in Git.

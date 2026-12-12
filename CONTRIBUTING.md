@@ -1,6 +1,6 @@
 # Contributing
 
-Read the [application handoff](docs/HANDOFF.md) and [permission matrix](docs/PRODUCT.md) before proposing changes.
+Raksha Bank now has a locally runnable React/FastAPI/PostgreSQL application. Read the [local guide](docs/LOCAL.md), [architecture](docs/ARCHITECTURE.md), and [verification record](docs/VERIFICATION.md) before changing banking or chat behavior.
 
 ## Get the repository
 
@@ -10,20 +10,20 @@ cd raksha-bank
 git switch -c docs/your-change
 ```
 
-Use an account with repository access. Open a pull request against `main` in `jkcg-learning/raksha-bank`.
+If you do not have write access, fork the repository first, clone your fork instead, and open a pull request against `jkcg-learning/raksha-bank`.
 
 ## Agree the work
 
-Open or select a [GitHub issue](https://github.com/jkcg-learning/raksha-bank/issues). Describe the problem, smallest useful change, acceptance check, and non-goals. Record a decision of Do now, Defer, or Won't do; start after the owner accepts it.
+Open or select a [GitHub issue](https://github.com/jkcg-learning/raksha-bank/issues). Describe the problem, smallest useful change, acceptance check, and non-goals. Record a decision of Do now, Defer, or Won't do; start after the owner accepts it. The owner approved application implementation after receiving the organizer kit.
 
 Use Todo, In Progress, and Done if a delivery board is configured. Done means the change is merged and default-branch CI is green. The initial setup issue is tracked on the owner's existing delivery board; a dedicated Raksha Bank board has not been created.
 
 ## Check and submit
 
-Run the [application checks](docs/HANDOFF.md#local-checks) for app changes. Documentation checks use only the Python 3.10+ standard library.
+Use Python 3.12+, Node 24+, and Docker. Run `make setup` first. The complete application check is:
 
 ```sh
-python3 scripts/check_docs.py
+make check
 git diff --check
 ```
 
@@ -36,3 +36,5 @@ The [MIT license](LICENSE) applies to contributions. Submit only material you ha
 ## Sensitive information
 
 Do not commit `.env` files, API keys, master-bank user tokens, game logins, network passwords, private organizer documents, or real banking/customer data. Use synthetic examples. Security reports belong in the private channel described in [SECURITY.md](SECURITY.md), not public bug issues.
+
+See [LOCAL.md](docs/LOCAL.md) for private credential setup and hot reload. Coordinate through [HANDOFF.md](docs/HANDOFF.md). Live mutation tests use dedicated signup users, never original users during play. Hosting remains subject to approval.

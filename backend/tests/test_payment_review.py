@@ -234,9 +234,7 @@ def test_expired_review_cannot_send(advisor, monkeypatch):
 
 def test_translation_outage_preserves_review_and_cancellation(advisor, monkeypatch):
     post, writes = advisor
-    monkeypatch.setattr(
-        "raksha.chat.classify", lambda *_: Intent(action="invoice", language="French")
-    )
+    monkeypatch.setattr("raksha.chat.classify", lambda *_: Intent(action="invoice", language="fr"))
     monkeypatch.setattr(
         "raksha.chat.model_json", Mock(side_effect=BankError(503, "chat_unavailable", "offline"))
     )
@@ -253,7 +251,7 @@ def test_chat_session_only_needs_language(advisor_session, advisor):
     chat_preview(post)
     with app.state.session_factory() as db:
         browser = db.get(BrowserSession, session_hash(client.cookies["raksha_session"]))
-        assert browser.messages == [{"language": "English"}]
+        assert browser.messages == [{"language": "en"}]
 
 
 def test_advisor_permissions_and_origin_checks(advisor_session):
