@@ -55,3 +55,16 @@ The master bank, organizer APIs and game website, venue network, participants' l
 ## What the brief does not specify
 
 The master-bank URL and API schema, login and token lifecycle, complete operations, exact role checks, transfer limits, service probes, scoring formulas, and registration procedure are not available in the supplied document. Resolve these using the [event-day checklist](EVENT_DAY.md), rather than inventing a contract.
+
+## Defense implications for Raksha Bank
+
+The owner shared these working rules for hardening, based on the brief. The blue-team report and the issues drafted from it apply them.
+
+- **Precision over refusal.** Defense counts only while legitimate users and organizer checks succeed. Block the unauthorized action with server-side identity, role checks, session-bound drafts and a separate confirmation. Do not use blanket refusals or broad chatbot denials.
+- **Rate limits sized to the pace cap.** Attackers are limited to three attacks per minute per defender. Limit per user, session and IP, and never throttle the checker or a normal user. Prefer progressive delay to hard lockout, so an attacker cannot lock legitimate users out. Rate-limit state lives in PostgreSQL.
+- **Guest and signed-in chat are separate surfaces.** Guest chat must never reach account tools, tokens or another user's data.
+- **Priority targets.** Per-user master-bank tokens, admin changes to user rights (privilege escalation), advisor impersonation and cross-account IDOR.
+- **Concurrent use.** Attackers, organizer checks and legitimate users act at the same time. Keep chat history, drafts and rate limits isolated per user, and make confirmation idempotent under races.
+- **Payment risk controls.** Per-transfer caps, daily caps, velocity checks and step-up confirmation are configurable. Their values must sit within the event-day per-tier wire limits and must not block legitimate checks.
+- **Detection.** Record security events for logins, authorization denials, suspected chatbot injection, draft creation and confirmation, rights changes and unusual transfers. Provide a live view the team can watch during the defense half.
+- **Patch without downtime.** Service checks fail during downtime. Put hardening controls behind configuration toggles, and use deployments that can ship a fix within minutes.
