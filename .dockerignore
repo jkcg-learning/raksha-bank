@@ -10,3 +10,7 @@ private
 **/.mypy_cache
 **/.pytest_cache
 **/.ruff_cache
+.github
+.claude
+**/.venv
+**/*.tsbuildinfo
