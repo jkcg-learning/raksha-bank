@@ -307,9 +307,11 @@ def answer(
                     "transfer",
                     "invoice",
                     "check_invoice",
+                    "balance",
                 }
             ):
-                # The bank alone handles payment and document commands.
+                # The bank alone handles payment, document and balance commands. Balance is
+                # organizer check 6 and must never depend on a planner's tool choices.
                 intent = Intent.model_validate(request)
             elif driver is None and settings().chat_engine == "agent":
                 from . import agent
@@ -325,8 +327,12 @@ def answer(
                 "chat_budget",
                 "chat_paused",
                 "chat_unavailable",
+                "chat_format",
             }:
                 raise
+            # A contained planner run falls back to text-only rules and never to a payment.
+            if error.code == "chat_format":
+                error = BankError(503, "chat_unavailable", error.message)
             # A failed remote call must never be reinterpreted as a payment.
             basic = True
             intent = Intent.model_validate(
