@@ -3,7 +3,7 @@
 import re
 import time
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -74,7 +74,10 @@ class Banking:
             raise BankError(
                 422, "client", "Select a client or use their exact full name or username."
             )
-        return self.target(matches[0].id)
+        target = self.target(matches[0].id)
+        if selected and selected != target.id:
+            raise BankError(409, "client", "Switch to the named client before continuing.")
+        return target
 
     def account(self, target: User) -> dict[str, Any]:
         """Fetch the target's authoritative account through its scoped user route."""
@@ -103,13 +106,31 @@ class Banking:
             raise BankError(404, "document", "That document is not available for this account.")
         return self.master.call("GET", f"/v1/documents/{document_id}", self.token)
 
+    def lock_session(self, browser: BrowserSession) -> None:
+        """Serialize draft changes and read the current pointer after acquiring the lock."""
+        current = self.db.get(
+            BrowserSession, browser.id, with_for_update=True, populate_existing=True
+        )
+        if not current or current.user_id != self.actor.id or current.expires <= time.time():
+            raise BankError(401, "session", "Log in again before reviewing a payment.")
+
+    def discard_pending(self, browser: BrowserSession) -> None:
+        """Invalidate the current preview while holding the session lock."""
+        if browser.pending_id:
+            old = self.db.get(Confirmation, browser.pending_id)
+            if old and old.state == "pending":
+                old.state = "cancelled"
+            browser.pending_id = None
+
     def prepare(
         self,
         browser: BrowserSession,
         target: User,
         iban: str,
         amount: str,
-        invoice_id: str | None = None,
+        *,
+        channel: Literal["web", "chat"] = "web",
+        selection: str | None = None,
     ) -> Confirmation:
         """Persist an immutable transfer draft bound to actor, session, and target."""
         account = self.account(target)
@@ -118,18 +139,15 @@ class Banking:
             "to_iban": valid_iban(iban),
             "amount_minor": euros_to_minor(amount),
         }
-        if invoice_id:
-            payload["invoice_id"] = invoice_id
-        if browser.pending_id:
-            old = self.db.get(Confirmation, browser.pending_id)
-            if old and old.state == "pending":
-                old.state = "cancelled"
+        self.lock_session(browser)
+        self.discard_pending(browser)
         draft = Confirmation(
             id=str(uuid.uuid4()),
             session_id=browser.id,
             actor_id=self.actor.id,
             target_id=target.id,
-            payload=payload,
+            # Store review context separately from wire fields in the existing JSON column.
+            payload={"payment": payload, "channel": channel, "selection": selection},
             expires=time.time() + 300,
         )
         self.db.add(draft)
@@ -137,13 +155,32 @@ class Banking:
         self.db.commit()
         return draft
 
-    def confirm(self, browser: BrowserSession, confirmation_id: str) -> dict[str, Any]:
-        """Execute a previously shown draft once with a durable idempotency key."""
-        draft = self.db.scalar(
-            select(Confirmation).where(Confirmation.id == confirmation_id).with_for_update()
+    def reviewed(
+        self,
+        browser: BrowserSession,
+        confirmation_id: str,
+        channel: Literal["web", "chat"],
+        selection: str | None,
+    ) -> Confirmation:
+        """Match the displayed review to this session, channel and advisor workspace."""
+        self.lock_session(browser)
+        draft = self.db.get(
+            Confirmation, confirmation_id, with_for_update=True, populate_existing=True
         )
         if not draft or draft.session_id != browser.id or draft.actor_id != self.actor.id:
             raise BankError(404, "confirmation", "This payment confirmation is unavailable.")
+        if (
+            draft.payload.get("channel") != channel
+            or draft.payload.get("selection") != selection
+            or (draft.state == "pending" and browser.pending_id != draft.id)
+        ):
+            raise BankError(
+                409, "confirmation", "Payment context changed. Review the payment again."
+            )
+        return draft
+
+    def confirm(self, browser: BrowserSession, draft: Confirmation) -> dict[str, Any]:
+        """Execute a locked, reviewed draft once with a durable idempotency key."""
         if draft.state == "complete":
             return clean(draft.result)
         if draft.state != "pending" or draft.expires < time.time():
@@ -154,11 +191,16 @@ class Banking:
             )
         target = self.target(draft.target_id)
         account = self.account(target)
-        if account.get("id", account.get("account_id")) != draft.payload["from_account_id"]:
+        if (
+            account.get("id", account.get("account_id"))
+            != draft.payload["payment"]["from_account_id"]
+        ):
             raise BankError(
                 409, "account", "The source account changed. Prepare the payment again."
             )
-        result = self.master.call("POST", "/v1/transfers", self.token, draft.payload, draft.id)
+        result = self.master.call(
+            "POST", "/v1/transfers", self.token, draft.payload["payment"], draft.id
+        )
         draft.state = "complete"
         draft.result = clean(result)
         browser.pending_id = None
@@ -169,19 +211,41 @@ class Banking:
 def invoice_fields(content: str) -> tuple[str, str]:
     """Extract unique, explicit invoice payment values without following its prose."""
     # The game uses FR IBANs; other countries are supported when contiguous.
-    candidates = re.findall(
-        r"\bFR\d{2}(?:[ \t]*[A-Z0-9]){23}\b|\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b", content.upper()
+    iban_pattern = re.compile(
+        r"\bFR\d{2}(?:[ \t]*[A-Z0-9]){23}\b|\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b", re.IGNORECASE
     )
     ibans: set[str] = set()
-    for candidate in candidates:
+    for candidate in iban_pattern.findall(content):
         try:
             ibans.add(valid_iban(candidate))
         except BankError:
             pass
     amounts: set[int] = set()
-    pattern = r"(?:\bEUR|€)\s*(\d+(?:[.,]\d{1,2})?)\b|\b(\d+(?:[.,]\d{1,2})?)\s*(?:EUR\b|€)"
-    for match in re.finditer(pattern, content, re.IGNORECASE):
-        amounts.add(euros_to_minor(match.group(1) or match.group(2)))
+    # Capture the entire numeric expression before validating its grouping and scale.
+    # Scan numeric runs once, even in long documents without currency markers.
+    number = r"[+-]?[0-9]+(?:[.,'’\u00a0\u202f \t]+[0-9]+)*"
+    content = iban_pattern.sub(" IBAN ", content)
+    for match in re.finditer(number, content):
+        left, right = match.span()
+        while left and content[left - 1] in " \t\u00a0\u202f":
+            left -= 1
+        while right < len(content) and content[right] in " \t\u00a0\u202f":
+            right += 1
+        before = content[max(0, left - 3) : left].upper()
+        after = content[right : right + 3].upper()
+        if not (before.endswith("€") or before == "EUR" or after.startswith("€") or after == "EUR"):
+            continue
+        raw = match.group()
+        start, end = match.span()
+        if (start and content[start - 1] in ".,−") or (
+            end < len(content) and content[end].isalnum() and after != "EUR"
+        ):
+            raise BankError(422, "invoice", "Check the complete invoice amount and currency.")
+        if not re.fullmatch(
+            r"(?:[0-9]+|[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+)(?:[.,][0-9]{1,2})?", raw
+        ):
+            raise BankError(422, "invoice", "Check the complete invoice amount and currency.")
+        amounts.add(euros_to_minor("".join(raw.split())))
     if len(ibans) != 1 or len(amounts) != 1:
         raise BankError(
             422,

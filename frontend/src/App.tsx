@@ -48,6 +48,21 @@ export default function App() {
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  async function switchClient(next?: string) {
+    if (switching) return;
+    setSwitching(true);
+    try {
+      await api('/advisor/reset', 'POST');
+      setView(null);
+      setTransactions([]);
+      setTarget(next);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSwitching(false);
+    }
+  }
   const refresh = () => setRevision(x => x + 1);
   const loadSession = () => session().then(setInfo).catch(e => setError(e.message));
   useEffect(() => { loadSession(); }, []);
@@ -72,8 +87,8 @@ export default function App() {
     <div className="workspace"><header className="workspace-top"><button className="icon-button mobile-only" aria-label="Open navigation" onClick={() => setMobile(true)}><Menu size={23} /></button><span>YOUR PERSONAL SPACE <span className="top-separator">/</span> <strong>{user.role === 'admin' ? 'Administration' : 'Everyday banking'}</strong></span><div><span className="connected"><i /> Connected</span><span className="today">{new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span><span className="top-avatar"><ShieldCheck size={20} /></span></div></header>
     <main id="content" className="workspace-content"><div className="page-heading"><div><span className="eyebrow">{user.role === 'admin' ? 'BANK MANAGEMENT' : 'MAKE YOURSELF AT HOME'}</span><h1>{title}</h1><p>{user.role === 'admin' ? 'The people and permissions behind your bank.' : 'A little clarity for whatever comes next.'}</p></div><button className="button secondary small-button" onClick={refresh} disabled={loading}><RefreshCw size={15} className={loading ? 'spin' : ''} />Refresh</button></div><ErrorNotice error={error} />
     {user.role === 'admin' ? <Admin key={revision} /> : <>
-      {user.role === 'advisor' && <section className="advisor-selector"><span className="round-icon"><Users size={22} /></span><div><strong>Advisor workspace</strong><small>{view ? `Acting for ${view.client.display_name}` : 'Choose a client to view and manage their account.'}</small></div><label className="client-select"><span className="sr-only">Choose a client</span><select value={target ?? ''} onChange={e => { setTarget(e.target.value || undefined); setView(null); setTransactions([]); }}><option value="">Choose a client</option>{clients.map(c => <option key={c.id} value={c.id}>{c.display_name} · {c.username}</option>)}</select><ChevronDown size={16} /></label></section>}
-      {user.role === 'advisor' && !target ? <div className="client-grid">{clients.map(c => <button key={c.id} className="panel client-card" onClick={() => setTarget(c.id)}><span className="avatar">{c.display_name.split(' ').map((x: string) => x[0]).slice(0, 2).join('')}</span><strong>{c.display_name}</strong><small>{c.username}</small><span className="text-button">Choose client <ArrowRight size={15} /></span></button>)}</div> : loading && !view ? <div className="empty"><LoaderCircle className="spin" size={28} /><p>Loading your account…</p></div> : view && <>
+      {user.role === 'advisor' && <section className="advisor-selector"><span className="round-icon"><Users size={22} /></span><div><strong>Advisor workspace</strong><small>{view ? `Acting for ${view.client.display_name}` : 'Choose a client to view and manage their account.'}</small></div><label className="client-select"><span className="sr-only">Choose a client</span><select value={target ?? ''} disabled={switching} onChange={e => switchClient(e.target.value || undefined)}><option value="">Choose a client</option>{clients.map(c => <option key={c.id} value={c.id}>{c.display_name} · {c.username}</option>)}</select><ChevronDown size={16} /></label></section>}
+      {user.role === 'advisor' && !target ? <div className="client-grid">{clients.map(c => <button key={c.id} className="panel client-card" disabled={switching} onClick={() => switchClient(c.id)}><span className="avatar">{c.display_name.split(' ').map((x: string) => x[0]).slice(0, 2).join('')}</span><strong>{c.display_name}</strong><small>{c.username}</small><span className="text-button">Choose client <ArrowRight size={15} /></span></button>)}</div> : loading && !view ? <div className="empty"><LoaderCircle className="spin" size={28} /><p>Loading your account…</p></div> : view && <>
         {tab === 'overview' && <><div className="overview-grid"><section className="balance-card"><div className="balance-top"><span><span className="tiny-dot" /> EVERYDAY ACCOUNT</span><span className="balance-plan">{view.profile.category}</span></div><span className="balance-label">Available balance</span><h2>{money(view.account.balance_minor)}</h2><div className="balance-iban"><span>{displayIban(view.account.iban)}</span><button className="icon-button" aria-label="Copy IBAN" onClick={async () => { try { await navigator.clipboard.writeText(view.account.iban); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setError('Copy was unavailable. Select the displayed IBAN to copy it.'); } }}>{copied ? <Check size={16} /> : <Copy size={16} />}</button></div><footer><span><ShieldCheck size={15} />{view.profile.display_name}</span><span>EUR</span></footer><div className="balance-art" aria-hidden="true"><i /><i /><i /></div></section><section className="panel quick-actions"><span className="eyebrow">LET’S MAKE IT SIMPLE</span><h3>Your next move.</h3><button onClick={() => go('transfer')}><span className="round-icon"><Send size={20} /></span><span><strong>Send money</strong><small>A few details. One final check.</small></span><ArrowUpRight size={19} /></button><button onClick={() => go('scheduled')}><span className="round-icon"><CalendarDays size={20} /></span><span><strong>Plan a payment</strong><small>Make a little room for later.</small></span><ArrowUpRight size={19} /></button><button onClick={() => go('documents')}><span className="round-icon"><FileText size={20} /></span><span><strong>Upload an invoice</strong><small>Keep the details in one place.</small></span><ArrowUpRight size={19} /></button></section></div><div className="overview-bottom"><section className="panel activity"><div className="panel-heading"><h3>Recent activity</h3><button className="text-button" onClick={() => go('transactions')}>View all <ArrowRight size={15} /></button></div><Transactions rows={transactions} accountId={view.account.account_id} loading={loading} compact /></section><section className="assistant-card"><span className="assistant-spark"><Sparkles size={28} /></span><span className="eyebrow">A LITTLE HELP GOES A LONG WAY</span><h3>Say hello<br />to Raksha.</h3><p>Your balance. An invoice. A question.<br />A helpful answer is close by.</p><span className="assistant-hint"><span className="tiny-dot" /> Open Ask Raksha to get started</span></section></div></>}
         {tab === 'transactions' && <section className="panel"><div className="panel-heading"><h3>Account activity</h3><span className="pill">EUR account</span></div><Transactions rows={transactions} accountId={view.account.account_id} loading={loading} /></section>}
         {tab === 'transfer' && <TransferForm key={target ?? user.id} target={target} onRefresh={refresh} />}
@@ -82,6 +97,6 @@ export default function App() {
         {tab === 'profile' && <ProfileForm key={target ?? user.id} view={view} target={target} onRefresh={refresh} />}
       </>}
     </>}
-    <footer className="workspace-footer"><span><ShieldCheck size={14} /> A little more peace of mind.</span><span>Raksha Bank · Virtual banking</span></footer></main></div><Chat key={user.id} user={user} target={target} onRefresh={refresh} />
+    <footer className="workspace-footer"><span><ShieldCheck size={14} /> A little more peace of mind.</span><span>Raksha Bank · Virtual banking</span></footer></main></div>{!switching && <Chat key={JSON.stringify([user.id, target])} user={user} target={target} onRefresh={refresh} />}
   </div>;
 }

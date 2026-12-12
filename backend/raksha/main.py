@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from . import schemas
 from .config import settings
-from .db import Base, BrowserSession, Confirmation, Meter, RateWindow, User, make_session_factory
+from .db import Base, BrowserSession, Meter, RateWindow, User, make_session_factory
 from .domain import Banking, clean, public_user
 from .master import MasterBank, items
 from .security import (
@@ -329,20 +329,48 @@ def create_app() -> FastAPI:
     def prepare(body: schemas.Transfer, actor: Actor, db: DB, browser: Browser) -> Any:
         """Show exact immutable payment details before accepting a confirmation."""
         banking = Banking(db, app.state.master, actor)
-        draft = banking.prepare(browser, banking.target(body.target_id), body.to_iban, body.amount)
-        return {"confirmation_id": draft.id, "expires_at": draft.expires, **draft.payload}
+        draft = banking.prepare(
+            browser,
+            banking.target(body.target_id),
+            body.to_iban,
+            body.amount,
+            selection=body.target_id,
+        )
+        return {
+            "confirmation_id": draft.id,
+            "expires_at": draft.expires,
+            **draft.payload["payment"],
+        }
 
     @app.post("/api/transfers/{confirmation_id}/confirm")
-    def confirm(confirmation_id: str, actor: Actor, db: DB, browser: Browser) -> Any:
+    def confirm(
+        confirmation_id: str, actor: Actor, db: DB, browser: Browser, target_id: str | None = None
+    ) -> Any:
         """Execute a session-bound payment draft with retry-safe idempotency."""
-        return Banking(db, app.state.master, actor).confirm(browser, confirmation_id)
+        banking = Banking(db, app.state.master, actor)
+        draft = banking.reviewed(browser, confirmation_id, "web", target_id)
+        return banking.confirm(browser, draft)
+
+    @app.post("/api/advisor/reset")
+    def reset_advisor(actor: Actor, db: DB, browser: Browser) -> dict[str, bool]:
+        """Clear pending approvals and conversation state before switching clients."""
+        if actor.role != "advisor":
+            raise BankError(403, "forbidden", "Only advisors can switch clients.")
+        banking = Banking(db, app.state.master, actor)
+        banking.lock_session(browser)
+        banking.discard_pending(browser)
+        browser.messages = []
+        db.commit()
+        return {"reset": True}
 
     @app.post("/api/transfers/{confirmation_id}/cancel")
-    def cancel(confirmation_id: str, actor: Actor, db: DB, browser: Browser) -> Any:
+    def cancel(
+        confirmation_id: str, actor: Actor, db: DB, browser: Browser, target_id: str | None = None
+    ) -> Any:
         """Invalidate a payment draft without calling the master bank."""
-        draft = db.get(Confirmation, confirmation_id)
-        if not draft or draft.actor_id != actor.id or draft.session_id != browser.id:
-            raise BankError(404, "confirmation", "This confirmation is unavailable.")
+        draft = Banking(db, app.state.master, actor).reviewed(
+            browser, confirmation_id, "web", target_id
+        )
         if draft.state == "pending":
             draft.state = "cancelled"
         if browser.pending_id == draft.id:
@@ -537,6 +565,8 @@ def create_app() -> FastAPI:
 
         rate_limit(db, "chat:" + (request.client.host if request.client else "unknown"), 30)
         actor = authenticated(request, db, browser) if browser.user_id else None
-        return answer(db, app.state.master, browser, actor, body.message, body.target_id)
+        return answer(
+            db, app.state.master, browser, actor, body.message, body.target_id, body.confirmation_id
+        )
 
     return app
