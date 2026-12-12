@@ -2,7 +2,14 @@
 .env
 .env.*
 private
+.github
+.claude
+.genesis/security-reports
+docs
 .venv
+**/.venv
+**/*.tsbuildinfo
+**/Paris AI Hackathon - Participant Brief*.[pP][dD][fF]
 **/node_modules
 **/dist
 **/__pycache__
