@@ -17,10 +17,13 @@ DUMMY_HASH = PASSWORDS.hash(secrets.token_urlsafe(32))
 class BankError(Exception):
     """Represent a safe, user-facing application failure."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(
+        self, status: int, code: str, message: str, retry_after: int | None = None
+    ) -> None:
         self.status = status
         self.code = code
         self.message = message
+        self.retry_after = retry_after
         super().__init__(code)
 
 
