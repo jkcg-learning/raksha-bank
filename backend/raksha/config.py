@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     mistral_call_reserve_eur: float = Field(default=0.005, ge=0.005)
     bootstrap_file: str = "private/bootstrap.json"
     # Number of trusted reverse proxies that append to X-Forwarded-For in front of the API:
-    # 0 = use the TCP peer, 1 = local nginx, 2 = PaaS edge + nginx. Never trust more hops
+    # 0 = use the TCP peer, 1 = local nginx, 3 = Railway (edge adds two). Never trust more hops
     # than really exist, or clients can spoof their address.
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
     rate_limits_enabled: bool = True
