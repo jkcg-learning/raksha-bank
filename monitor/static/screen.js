@@ -333,13 +333,14 @@ function coverageNote(data,stats){
   label.textContent=issues.length?issues.join(" · ")+". Activity may be missing.":
     "Current feed connected. Only recent traces and alert transitions are retained.";
 }
+const quantity=(n,label)=>n+" "+label+(n===1?"":"s");
 function renderOutcomes(data,stats){
   byId("outcomes").hidden=!data.observing;
   if(!data.observing) return;
   coverageNote(data,stats);
   const flagged=entries.filter(entry=>entry.outcome);
   byId("sample-size").textContent=stats?
-    flagged.length+" flagged or payment requests in the latest "+entries.length+" traces":"Waiting for a fresh snapshot";
+    quantity(flagged.length,"flagged or payment request")+" in the latest "+quantity(entries.length,"trace"):"Waiting for a fresh snapshot";
   for(const [id,button] of outcomeButtons){
     const count=flagged.filter(entry=>entry.outcome===id).length;
     button.querySelector("strong").textContent=stats?count:"—";
@@ -354,8 +355,8 @@ function renderOutcomes(data,stats){
   }
   // The five-minute totals can outlive the 40 retained traces.
   const {outflow,uncertain,gap}=stats.counts;
-  const receipts=data.demo?"simulated bookings":"bank acknowledgements";
-  ledger.textContent="5 min · "+outflow+" "+receipts+" · "+uncertain+" uncertain · "+gap+" balance gaps.";
+  const receipts=data.demo?"simulated booking":"bank acknowledgement";
+  ledger.textContent="5 min · "+quantity(outflow,receipts)+" · "+quantity(uncertain,"uncertain result")+" · "+quantity(gap,"balance gap")+".";
   if(uncertain || gap){
     ledger.className="attention";
     ledger.textContent+=" Ledger verification pending. Reconcile before retrying.";
@@ -366,8 +367,8 @@ function renderOutcomes(data,stats){
   const guarded=chats.filter(entry=>entry.flags.includes("contained"));
   const withGuard=guarded.filter(entry=>entry.status>=500).length;
   const other=chats.filter(entry=>entry.status>=500).length-withGuard;
-  chat.textContent="5 min · "+data.telemetry.chat.errors+" server errors. Retained traces · "+
-    guarded.length+" safeguards, "+withGuard+" with 5xx · "+other+" other 5xx.";
+  chat.textContent="5 min · "+quantity(data.telemetry.chat.errors,"server error")+". Retained traces · "+
+    quantity(guarded.length,"safeguard")+", "+withGuard+" with 5xx · "+other+" other 5xx.";
   if(data.telemetry.chat.errors) chat.textContent+=" An error alone cannot establish an outage.";
 }
 function view(id){

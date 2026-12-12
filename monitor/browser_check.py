@@ -18,6 +18,93 @@ from .observe import ROUTES, Summary, aggregate
 from .security import Window
 
 
+def check_outcomes(page, data):
+    """Keep the live renderer and vary only the redacted operations response."""
+    page.route("**/activity", lambda route: route.fulfill(json=data))
+    stats = data["telemetry"]["security"]
+    # More activity than the visible traces. A 2xx or a completed span cannot
+    # establish that another transfer happened.
+    cases = [
+        ("Payment", 503, ["uncertain", "contained", "server"]),
+        ("Chat", 503, ["model", "contained", "server"]),
+        ("Chat", 503, ["server"]),
+        ("Chat", 200, ["prompt", "contained"]),
+        ("Chat", 200, ["risk", "draft"]),
+        ("Payment", 200, ["outflow"]),
+        ("Payment", 200, []),
+        ("Admin", 200, ["admin"]),
+        ("Account", 403, ["identity", "denied"]),
+        ("Session", 200, []),
+    ]
+    stats["entries"] = [
+        {
+            "trace": f"{i:016x}",
+            "at": data["at"],
+            "operation": op,
+            "status": status,
+            "flags": flags,
+            "ms": 10,
+            "spans": [],
+        }
+        for i, (op, status, flags) in enumerate(cases)
+    ]
+    stats["counts"].update(outflow=3, uncertain=1, gap=1)
+    stats.update(requests=52, failures=4, capped=True)
+    data["telemetry"]["chat"]["errors"] = 3
+    page.locator("#refresh").click()
+    buttons = page.locator("#outcome-counts button")
+    expect(page.locator("#outcome-counts strong")).to_have_text(["1", "1", "2", "5"])
+    expect(page.locator("#booking-evidence")).to_contain_text("3 bank acknowledgements")
+    expect(page.locator("#booking-evidence")).to_contain_text("1 balance gap.")
+    expect(page.locator("#booking-evidence")).to_contain_text("verification pending")
+    expect(page.locator("#coverage-evidence")).to_contain_text("capped")
+    expect(page.locator("#chat-evidence")).to_contain_text("3 server errors")
+    expect(page.locator("#chat-evidence")).to_contain_text("2 safeguards, 1 with 5xx")
+    expect(page.locator("#chat-evidence")).to_contain_text("1 other 5xx")
+    for index, (count, evidence) in enumerate(
+        [
+            (1, "rejected"),
+            (1, "did not send money"),
+            (2, "bank acknowledgement"),
+            (5, "verification pending"),
+        ]
+    ):
+        buttons.nth(index).click()
+        matches = page.locator("button.entry")
+        expect(matches).to_have_count(count)
+        matches.first.click()
+        expect(page.locator("#trace-outcome")).to_contain_text(evidence)
+    stats["capped"] = False
+    data["link"]["state"] = "partial"
+    page.locator("#refresh").click()
+    expect(page.locator("#coverage-evidence")).to_contain_text("workers are missing")
+    data["link"]["state"] = "online"
+    page.locator("#refresh").click()
+    expect(page.locator("#coverage-evidence")).to_contain_text("Recent gap")
+    expect(page.locator("#trace-outcome")).to_contain_text("verification pending")
+    # Keep the new trace filter selected across an automatic update.
+    page.get_by_role("button", name="Logs", exact=True).click()
+    expect(page.locator("#filter")).to_have_value("outcome-unknown")
+    expect(page.locator("button.entry")).to_have_count(5)
+    for width in (1280, 390, 320):
+        page.set_viewport_size({"width": width, "height": 920})
+        for tab in ("Logs", "Traces", "Metrics"):
+            page.get_by_role("button", name=tab, exact=True).click()
+            assert page.evaluate(
+                "document.documentElement.scrollWidth <= window.innerWidth"
+            )
+    stats["counts"].update(outflow=1, uncertain=0, gap=0)
+    stats["entries"] = [stats["entries"][5]]
+    data["telemetry"]["chat"]["errors"] = 1
+    page.locator("#refresh").click()
+    expect(page.locator("#booking-evidence")).to_contain_text(
+        "1 bank acknowledgement ·"
+    )
+    expect(page.locator("#booking-evidence")).to_contain_text("Confirm authorization")
+    expect(page.locator("#chat-evidence")).to_contain_text("1 server error.")
+    expect(page.locator("button.entry")).to_have_count(0)
+
+
 def check_team(browser):
     """Run the actual hosted renderer against a disposable collector sample."""
     from . import team
@@ -84,21 +171,16 @@ def check_team(browser):
             expect(page.locator("#timeline")).to_contain_text("identity")
             expect(page.locator(".waterfall")).to_have_count(2)
             selection = page.locator("#selected").input_value()
-            with page.expect_response(origin + "/activity"):
+            with page.expect_response(origin + "/activity") as refreshed:
                 page.locator("#refresh").click()
             expect(page.locator("#selected")).to_have_value(selection)
-            for width in (1280, 390, 320):
-                page.set_viewport_size({"width": width, "height": 920})
-                for tab in ("Logs", "Traces", "Metrics"):
-                    page.get_by_role("button", name=tab, exact=True).click()
-                    assert page.evaluate(
-                        "document.documentElement.scrollWidth <= window.innerWidth"
-                    )
+            check_outcomes(page, refreshed.value.json())
             assert page.url.endswith("#" + code)
             page.route("**/activity", lambda r: r.fulfill(status=410))
             page.locator("#refresh").click()
             expect(page.locator("#notice")).to_contain_text("expired")
             expect(page.locator("button.entry")).to_have_count(0)
+            expect(page.locator("#outcomes")).to_have_count(0)
         finally:
             page.close()
             server.should_exit = True
@@ -257,6 +339,9 @@ def main():
                 expect(page.locator("#connection-state")).to_have_text("Disconnected")
                 expect(page.locator("button.entry")).to_have_count(0)
                 expect(page.locator("#help-login .pill")).to_have_text("No data")
+                expect(page.locator("#coverage-evidence")).to_contain_text("No current")
+                expect(page.locator("#booking-evidence")).to_have_text("Unmeasured")
+                expect(page.locator("#outcome-counts button:enabled")).to_have_count(0)
                 public = Agent("https://bank.invalid")
                 for name in ("Homepage", "API & database"):
                     public.record(
@@ -275,6 +360,7 @@ def main():
                 expect(page.locator("#body > #service-panel .ok")).to_have_count(2)
                 expect(page.locator("#signals .unmeasured")).to_have_count(21)
                 expect(page.locator("#guest-panel")).to_be_hidden()
+                expect(page.locator("#outcomes")).to_be_hidden()
                 expect(page.locator("#seen-label")).to_have_text("Last public check")
                 assert page.evaluate(
                     "document.documentElement.scrollWidth <= window.innerWidth"
