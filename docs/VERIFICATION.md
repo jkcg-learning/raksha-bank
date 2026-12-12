@@ -10,6 +10,8 @@ The monitor suite passed 48 tests. Its browser check covered four scripted guest
 
 Coverage excludes live provider multilingual accuracy, real-bank booking, PostgreSQL races, multi-worker aggregation, host intrusion detection and production load. See [chat security](CHAT_SECURITY.md) for scope and residual risks.
 
+The [post-deployment guest checks](DEPLOYMENT.md#post-deployment-guest-checks) passed an in-process rehearsal using the real API, a synthetic homepage and SQLite. The tests also rejected an insecure session cookie and demo responses. A deployed URL and GitHub workflow run are still pending.
+
 ## Payment review branch
 
 - After integrating the runtime changes from PR #11, `make check` passed with 66 backend tests and 12 frontend tests. The checks included lint, formatting, types, a production web build, documentation and secret scanning.

@@ -1,0 +1,28 @@
+name: Post-deployment guest checks
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guest:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: python:3.12-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: pip install -r backend/requirements.lock
+      - name: Check the approved web origin without banking credentials
+        env:
+          RAKSHA_PUBLIC_ORIGIN: ${{ vars.RAKSHA_PUBLIC_ORIGIN }}
+        run: python -m monitor.post_deploy
