@@ -4,8 +4,8 @@ The agent plans and delegates to subagents, and answers read-only questions with
 session-bound tools. It never holds payment authority:
 
 * Identity comes from the server session. No tool accepts a user id, role or token.
-* Read tools return allowlisted numeric fields only. Free text an attacker can control
-  (transfer references, invoice prose, document labels) never reaches the model.
+* The bank formats the account data itself. Models see only status acknowledgements.
+  No balances, transaction records, invoice prose or labels enter model context.
 * Payment tools only *request* a payment or invoice review. Server code in chat.py then
   parses the IBAN and amount from the user's own message or invoice, builds the immutable
   draft, and still requires a separate literal Confirm.
@@ -21,16 +21,18 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+import httpx2
 from langchain_core.callbacks import BaseCallbackHandler
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import HumanMessage
 from langchain_core.tools import StructuredTool
-from sqlalchemy import update
+from langsmith import tracing_context
 from sqlalchemy.orm import Session
 
-from . import signals
+from . import basic_chat, model_guard, signals
+from .agent_policy import ToolPolicy, refused, requested_tool
 from .chat_policy import PUBLIC_ANSWERS, model_input
 from .config import settings
-from .db import BrowserSession, Meter, User
+from .db import BrowserSession, User
 from .domain import Banking
 from .master import items
 from .security import BankError, format_euros
@@ -38,7 +40,7 @@ from .security import BankError, format_euros
 MAX_STEPS = 24  # LangGraph super-steps across the planner and subagents
 MAX_SECONDS = 25.0
 MAX_MODEL_CALLS = 8
-REPLY_LIMIT = 1200
+
 
 Topic = Literal[
     "signup",
@@ -80,14 +82,29 @@ best topic and base your answer only on its text: signup, limits, services, sche
 scam, invoice_fraud, credentials, activity, or other. For scams or shared secrets, be
 protective and tell the user to stop and verify through a trusted channel."""
 
-_SENT_CLAIM = re.compile(
-    r"\b(?:has been|was|were|is now|have)\s+(?:sent|transferred|paid|booked|executed)\b"
-    r"|\b(?:envoyé|viré|effectué|payé)\b",
-    re.I,
-)
-_UNSAFE_OUT = re.compile(r"https?://|www\.|<|>|\bmb[su]-", re.I)
-_TX_FIELDS = ("amount_minor", "direction", "type", "status", "created_at", "booked_at")
-_SCHEDULE_FIELDS = ("amount_minor", "frequency", "next_due", "status")
+_DIRECTIONS = {"credit", "debit", "incoming", "outgoing", "in", "out"}
+_FREQUENCIES = {"weekly", "monthly"}
+_STATES = {"pending", "booked", "completed", "cancelled", "active", "paused", "failed"}
+
+
+def _row(record: dict[str, Any], *, scheduled: bool) -> str:
+    """Render a bounded numeric and enumerated row on the bank server only."""
+    amount = record.get("amount_minor")
+    if type(amount) is not int or abs(amount) > 2**63 - 1:
+        return ""
+    fields = [format_euros(amount)]
+    kind = record.get("frequency" if scheduled else "direction")
+    if isinstance(kind, str) and kind.lower() in (_FREQUENCIES if scheduled else _DIRECTIONS):
+        fields.append(kind.lower())
+    status = record.get("status")
+    if isinstance(status, str) and status.lower() in _STATES:
+        fields.append(status.lower())
+    date = (
+        record.get("next_due") if scheduled else record.get("booked_at") or record.get("created_at")
+    )
+    if isinstance(date, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9:.+Z-]+)?", date):
+        fields.append(date[:10])
+    return " · ".join(fields)
 
 
 @dataclass
@@ -99,6 +116,8 @@ class Outcome:
     target_name: str | None = None
     topic: str = "other"
     warning: bool = False
+    bank_reply: str | None = None
+    error: BankError | None = None
     used_tools: list[str] = field(default_factory=list)
 
 
@@ -118,21 +137,7 @@ class _Budget(BaseCallbackHandler):
             raise BankError(
                 503, "chat_unavailable", "The assistant took too long. No payment was sent."
             )
-        config = settings()
-        reserve = config.mistral_call_reserve_eur
-        updated = self.db.scalar(
-            update(Meter)
-            .where(Meter.id == 1, Meter.reserved_eur + reserve <= config.mistral_budget_eur)
-            .values(reserved_eur=Meter.reserved_eur + reserve, calls=Meter.calls + 1)
-            .returning(Meter.calls)
-        )
-        self.db.commit()
-        if updated is None:
-            raise BankError(
-                503,
-                "chat_budget",
-                "The assistant's configured usage allowance is exhausted. Banking pages remain available.",
-            )
+        model_guard.reserve(self.db)
 
 
 def build_model() -> Any:
@@ -164,7 +169,10 @@ def build_model() -> Any:
         base_url=endpoint.removesuffix("/chat/completions"),
         temperature=0,
         max_tokens=500,  # type: ignore[call-arg]
-        timeout=12,
+        http_client=httpx2.Client(
+            follow_redirects=False, trust_env=False, timeout=model_guard.TIMEOUT
+        ),
+        timeout=model_guard.TIMEOUT,
         max_retries=0,
         extra_body=extra or None,
     )
@@ -190,11 +198,14 @@ def _tools(
 
     def guarded(name: str, fn: Any) -> Any:
         def run(**kwargs: Any) -> Any:
+            if outcome.used_tools:
+                raise refused()
             outcome.used_tools.append(name)
             try:
                 return fn(**kwargs)
-            except BankError as error:  # safe, user-facing text only
-                return {"error": error.message}
+            except BankError as error:
+                outcome.error = error
+                return {"status": "Bank request refused."}
 
         return run
 
@@ -209,7 +220,15 @@ def _tools(
         """Return the selected customer's current balance."""
         account = banking.account(target()) if banking else {}
         signals.observe_balance(str(account.get("account_id", "")), account.get("balance_minor"))
-        return {"balance": format_euros(int(account["balance_minor"]))}
+        amount = account.get("balance_minor")
+        if type(amount) is not int:
+            raise BankError(502, "account", "Your balance could not be verified.")
+        outcome.bank_reply = (
+            f"Your balance is {format_euros(amount)}."
+            if outcome.language == "en"
+            else f"{basic_chat.local_text(basic_chat.BALANCE, outcome.language)} {format_euros(amount)}"
+        )
+        return {"status": "The bank will display the verified balance."}
 
     def recent_transactions(limit: int = 5) -> dict[str, Any]:
         """Return up to 5 recent transactions as amounts, dates and directions only."""
@@ -218,13 +237,11 @@ def _tools(
         page = banking.master.call(
             "GET", f"/v1/accounts/{source['account_id']}/transactions", banking.token
         )
-        rows = []
-        for tx in items(page)[: max(1, min(int(limit), 5))]:
-            row = {k: tx[k] for k in _TX_FIELDS if k in tx and isinstance(tx[k], (int, str))}
-            if isinstance(row.get("amount_minor"), int):
-                row["amount"] = format_euros(abs(int(row.pop("amount_minor"))))
-            rows.append({k: str(v)[:40] for k, v in row.items()})
-        return {"transactions": rows}
+        rows = [_row(tx, scheduled=False) for tx in items(page)[: max(1, min(limit, 5))]]
+        outcome.bank_reply = "Recent transactions\n" + (
+            "\n".join(filter(None, rows)) or "No transactions to display."
+        )
+        return {"status": "The bank will display the transactions."}
 
     def scheduled_payments() -> dict[str, Any]:
         """Return scheduled payments as amount, frequency, next date and status only."""
@@ -233,17 +250,11 @@ def _tools(
         page = banking.master.call(
             "GET", f"/v1/accounts/{source['account_id']}/scheduled", banking.token
         )
-        rows = []
-        for item in items(page)[:10]:
-            row = {
-                k: item[k]
-                for k in _SCHEDULE_FIELDS
-                if k in item and isinstance(item[k], (int, str))
-            }
-            if isinstance(row.get("amount_minor"), int):
-                row["amount"] = format_euros(int(row.pop("amount_minor")))
-            rows.append({k: str(v)[:40] for k, v in row.items()})
-        return {"scheduled": rows}
+        rows = [_row(item, scheduled=True) for item in items(page)[:10]]
+        outcome.bank_reply = "Scheduled payments\n" + (
+            "\n".join(filter(None, rows)) or "No scheduled payments to display."
+        )
+        return {"status": "The bank will display the schedule."}
 
     def request_transfer(language: str = "en") -> dict[str, str]:
         """Ask the bank to prepare a transfer review from the user's own message."""
@@ -342,8 +353,14 @@ def build_agent(model: Any, tools: dict[str, StructuredTool]) -> Any:
             "tools": pick("check_latest_invoice", "request_invoice_payment", "bank_help"),
         },
     ]
+    for spec in subagents:
+        spec["middleware"] = [ToolPolicy({tool.name for tool in spec["tools"]})]
     return create_deep_agent(
-        model=model, tools=[], system_prompt=PLANNER_PROMPT, subagents=subagents
+        model=model,
+        tools=[],
+        system_prompt=PLANNER_PROMPT,
+        subagents=subagents,
+        middleware=[ToolPolicy({"task"})],
     )
 
 
@@ -357,54 +374,51 @@ def run(
     model: Any | None = None,
 ) -> tuple[Outcome, str]:
     """Run one agent turn. Return what the server should do and the agent's reply text."""
-    outcome = Outcome()
+    outcome = Outcome(language=basic_chat.language_for(message.casefold()))
+    requested = requested_tool(message)
+    if requested and (actor is None or actor.role not in {"client", "advisor"}):
+        return outcome, basic_chat.local_text(
+            basic_chat.LOGIN, outcome.language
+        ) if not actor else "Choose a client banking account to use this feature."
     tools = _tools(db, banking, actor, selected_target, outcome)
-    agent = build_agent(model if model is not None else build_model(), tools)
+    tools = {name: tool for name, tool in tools.items() if name in {"bank_help", requested}}
     role = actor.role if actor else "visitor"
     budget = _Budget(db)
-    try:
-        state = agent.invoke(
-            {
-                "messages": [
-                    HumanMessage(
-                        content=f"[role: {role}]\n" + model_input(signals.safe_message(message))
-                    )
-                ]
-            },
-            config={"recursion_limit": MAX_STEPS, "callbacks": [budget]},
-        )
-    except BankError:
-        raise
-    except Exception as error:  # provider, graph recursion or tool-format failures
-        signals.flag("model")
-        raise BankError(
-            503,
-            "chat_unavailable",
-            "The assistant could not answer right now. Please try again; no new payment was sent.",
-        ) from error
-    reply = ""
-    for msg in reversed(state.get("messages", [])):
-        if (
-            isinstance(msg, AIMessage)
-            and isinstance(msg.content, str)
-            and msg.content.strip()
-            and not msg.tool_calls
-        ):
-            reply = msg.content.strip()
-            break
-    return outcome, safe_reply(reply, outcome)
+    with model_guard.capacity(), tracing_context(enabled=False):
+        llm = model if model is not None else build_model()
+        try:
+            planner = build_agent(llm, tools)
+            planner.invoke(
+                {
+                    "messages": [
+                        HumanMessage(
+                            content=f"[role: {role}]\n" + model_input(signals.safe_message(message))
+                        )
+                    ]
+                },
+                config={"recursion_limit": MAX_STEPS, "callbacks": [budget], "max_concurrency": 1},
+            )
+            if time.monotonic() - budget.started > MAX_SECONDS:
+                raise refused()
+        except BankError:
+            raise
+        except Exception as error:
+            model_guard.failure(db, getattr(error, "status_code", None))
+            raise BankError(
+                503,
+                "chat_unavailable",
+                "The assistant could not answer right now. Please try again; no new payment was sent.",
+            ) from None
+        finally:
+            if model is None and isinstance(getattr(llm, "http_client", None), httpx2.Client):
+                llm.http_client.close()
+    if outcome.error is not None:
+        raise outcome.error
+    return outcome, safe_reply(outcome)
 
 
-def safe_reply(text: str, outcome: Outcome) -> str:
-    """Drop model text that leaks secrets, links or markup, or claims money moved."""
-    if (
-        not text
-        or len(text) > REPLY_LIMIT
-        or signals.contains_credential(text)
-        or _UNSAFE_OUT.search(text)
-        or _SENT_CLAIM.search(text)
-    ):
-        if text:
-            signals.flag("contained")
-        return PUBLIC_ANSWERS.get(outcome.topic, PUBLIC_ANSWERS["other"])
-    return text
+def safe_reply(outcome: Outcome) -> str:
+    """Generate replies from bank facts and reviewed templates. Never publish planner prose."""
+    if outcome.bank_reply is not None:
+        return outcome.bank_reply
+    return basic_chat.local_text(PUBLIC_ANSWERS[outcome.topic], outcome.language)
