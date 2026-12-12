@@ -40,7 +40,7 @@ curl -fsS http://localhost:8080/api/session      # returns csrf_token and chat_a
 docker compose logs --tail 50 api
 ```
 
-`chat_available: false` means the selected provider key is missing, so organizer check 2 (visitor chatbot) will fail. Then walk through the sixteen organizer checks in a browser with a dedicated sign-up user. Never test transfers with original users during a half.
+Verify that `chat_available` is true and guest signup guidance works. When `model_configured` is false, [basic banking help](CHAT_SECURITY.md#banking-help-without-a-model-key) handles common questions. Then walk through the sixteen organizer checks in a browser with a dedicated sign-up user. Never test transfers with original users during a half.
 
 ## Go public
 

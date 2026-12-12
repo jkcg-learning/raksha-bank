@@ -13,7 +13,7 @@ type ChatProps = {
   user: User | null;
   target?: string;
   demo: boolean;
-  available: boolean;
+  modelConfigured: boolean;
   open: boolean;
   onOpen: (open: boolean) => void;
   onRefresh: () => void;
@@ -37,7 +37,7 @@ function Reply({ reply, text }: { reply?: ChatResponse; text: string }) {
 }
 
 /** Show only the current workspace's chat and bind each decision to its displayed review. */
-export default function Chat({ user, target, demo, available, open, onOpen, onRefresh }: ChatProps) {
+export default function Chat({ user, target, demo, modelConfigured, open, onOpen, onRefresh }: ChatProps) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<ChatResponse['confirmation']>();
@@ -95,7 +95,7 @@ export default function Chat({ user, target, demo, available, open, onOpen, onRe
       onKeyDown={event => { if (event.key === 'Escape') onOpen(false); }}>
       <header>
         <span className="assistant-avatar"><Sparkles size={20} /></span>
-        <div><strong>Ask Raksha</strong><small>{demo ? 'Local demo · Simulated funds' : available ? 'Your banking assistant' : 'Basic banking help'}</small></div>
+        <div><strong>Ask Raksha</strong><small>{demo ? 'Local demo · Simulated funds' : modelConfigured ? 'Your banking assistant' : 'Basic banking help'}</small></div>
         <button className="icon-button" onClick={() => onOpen(false)} aria-label="Close chatbot"><X size={20} /></button>
       </header>
       <div className="chat-messages" role="log" aria-live="polite">

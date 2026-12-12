@@ -1,5 +1,13 @@
 # Chat and automatic protection
 
+## Banking help without a model key
+
+The public site keeps chat available when the selected provider has no key. The session flag `chat_available` covers the whole assistant. `model_configured` reports a configured model driver or credential and cannot verify billing or uptime. **Basic banking help** uses the bank's own replies and a limited set of request patterns. It never uses the operator's Codex login.
+
+Public FAQs such as “How do I open an account?” use reviewed text before model routing. With no key or no remaining budget, the same handler recognizes common English, French and Chinese questions. It supports balance checks and a narrow set of explicit invoice and transfer requests, including “Check my latest invoice”, “Pay the invoice I just uploaded” and “Send EUR 10 to” followed by an IBAN. Advisors still select a client and any named client must match. These requests pass through the normal permission, risk, draft and confirmation checks. Questions and ambiguous instructions cannot authorize a transfer.
+
+A provider connection failure can still return basic read-only help. It cannot turn that failed request into a payment draft. Invalid model output is rejected. Unrecognized wording can require a rephrase, and some warnings remain in English. A passing basic chat check leaves live model quality, availability and billing unverified. See the [no-model browser checks](../e2e/README.md#run-locally).
+
 ## Run the private demo
 
 Use a trusted single-user workstation with Python 3.12+, Node 24, the project dependencies and Codex CLI 0.177.3. Use the normal [ChatGPT sign-in](https://learn.chatgpt.com/docs/auth) with an eligible plan. The runner verifies the CLI version and login method. It never imports authentication files, signs in for you or falls back to Mistral. Codex requires a network connection and consumes plan usage. The demo has no OpenAI API key requirement.

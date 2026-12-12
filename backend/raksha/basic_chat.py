@@ -8,6 +8,7 @@ from .domain import IBAN_PATTERN
 
 LOGIN = "Please log in to access an account. You can open an account using Sign up."
 BALANCE = "Your available balance"
+CLIENT_HELP = "Try “What is my balance?” or “Check my latest invoice”. To prepare a transfer, type “Send EUR 10 to” followed by the verified IBAN. You will review the details before confirming."
 REVIEW = "No money has moved. Check the details, then reply Confirm or Cancel."
 INSPECTION = (
     "Invoice check only. No payment was prepared. Verify the supplier independently before paying."
@@ -16,6 +17,7 @@ INSPECTION = (
 # Static text only. Never translate customer input, amounts, names or bank responses.
 _COPY = {
     "fr": {
+        CLIENT_HELP: "Essayez « Quel est mon solde ? » ou « Vérifier ma dernière facture ». Pour un virement, saisissez « Envoyer 10 EUR à » suivi de l’IBAN vérifié, puis vérifiez les détails avant de confirmer.",
         "signup": "Choisissez Sign up sur la page d’accueil. Indiquez un identifiant, un mot de passe, votre nom complet, votre adresse, votre téléphone et un IBAN de référence. Le solde initial est de 0 EUR.",
         "limits": "Le plafond habituel sur cinq minutes est de 200 EUR pour un compte standard et de 2 000 EUR pour un compte premium. Votre plafond personnalisé et votre solde disponible s’appliquent.",
         "services": "Raksha propose la consultation du solde et des transactions, les virements, les paiements programmés et la gestion du profil et des documents.",
@@ -31,6 +33,7 @@ _COPY = {
         INSPECTION: "Vérification de la facture uniquement. Aucun paiement préparé. Vérifiez le fournisseur avant de payer.",
     },
     "zh": {
+        CLIENT_HELP: "可以问“我的余额是多少？”或“核对最新发票”。也可输入“转账10 EUR给 ”并加上已核实的 IBAN。请先核对详情，再确认转账。",
         "signup": "在首页选择 Sign up 注册。填写用户名、密码、姓名、地址、电话和参考 IBAN。标准账户的初始余额为 0 欧元。",
         "limits": "每五分钟的转账限额通常为标准账户 200 欧元、高级账户 2000 欧元。实际限额还取决于个人设置和可用余额。",
         "services": "您可以查询余额和交易记录、转账、安排定期付款、管理个人资料和上传单据。",
@@ -61,7 +64,7 @@ def _language(text: str) -> str:
     if re.search(
         r"\b(bonjour|salut|comment|ouvrir|ouvre|créer|compte|inscrire|inscription|solde|"
         r"virement|plafonds?|facture|fournisseur|arnaque|quels?|quelles?|proposez|"
-        r"paiements?|envoyer?|envoyez|virer?|virez|payer?|paie|vérifie[rz]?|banque)\b",
+        r"paiements?|envoie|envoyer|envoyez|virer?|virez|payer?|paie|vérifie[rz]?|banque)\b",
         text,
     ):
         return "fr"
@@ -83,7 +86,7 @@ def quick_answer(message: str) -> dict[str, str] | None:
     elif re.search(r"\b(?:limits?|plafonds?|limites?|maximum transfer)\b|限额|转账上限", text):
         topic = "limits"
     elif re.search(
-        r"\b(?:services?|offer|what can you do|proposez|fonctionnalités)\b|服务|功能", text
+        r"\b(?:services?|offers?|what can you do|proposez|offre|fonctionnalités)\b|服务|功能", text
     ):
         topic = "services"
     elif re.search(
@@ -150,9 +153,9 @@ def offline_intent(message: str, *, payments: bool) -> dict[str, str]:
                 command = IBAN_PATTERN.sub("<iban>", original).casefold()
                 amount = r"(?:(?:eur|€) ?)?[0-9]+(?:[.,][0-9]{1,2})?(?: ?(?:eur|euros?|€))?"
                 if re.fullmatch(
-                    rf"(?:please )?(?:send|transfer|pay|wire|envoyer?|envoyez|virer?|virez) "
+                    rf"(?:please )?(?:send|transfer|pay|wire|envoie|envoyer|envoyez|virer?|virez) "
                     rf"(?:{amount} (?:to|à|vers) (?:iban )?<iban>|(?:to|à|vers) (?:iban )?<iban> {amount})"
-                    rf"|(?:转账|转){amount}(?:给|到)<iban>",
+                    rf"|(?:转账|转) ?{amount} ?(?:给|到) ?<iban>",
                     command,
                 ):
                     result["action"] = "transfer"

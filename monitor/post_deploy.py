@@ -56,7 +56,26 @@ async def check(value, transport=None):
             or "last review scan ran within 30 seconds" not in reply["message"]
         ):
             raise ProbeError("chat and scan freshness")
-        print("Guest security chat and review scan freshness passed. No model tested.")
+        if (
+            session.get("chat_available") is not True
+            or type(session.get("model_configured")) is not bool
+        ):
+            raise ProbeError("chat capabilities")
+        # This specific FAQ is answered locally even with a model configured.
+        signup = await request(
+            client,
+            "/api/chat",
+            headers={"Origin": target, "X-CSRF-Token": session["csrf_token"]},
+            json={"message": "How do I open an account?"},
+        )
+        if (
+            set(signup) != {"message", "warning"}
+            or "reference iban" not in signup["message"].lower()
+        ):
+            raise ProbeError("guest signup guidance")
+        print(
+            "Guest signup guidance, security chat and review scan freshness passed. No model tested."
+        )
 
 
 if __name__ == "__main__":

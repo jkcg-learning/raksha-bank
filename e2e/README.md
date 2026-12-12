@@ -18,6 +18,8 @@ PYTHONPATH=backend .venv/bin/python e2e/acceptance.py --recurring
 
 On Linux the browser may also need system libraries. The [CI job](../.github/workflows/qa.yml) uses Playwright's `--with-deps` installer on a disposable runner. Rebuild after UI changes. Keep the browser path export in the shell that runs the checks.
 
+The default run injects scripted model replies. Use `PYTHONPATH=backend .venv/bin/python e2e/acceptance.py --no-model` to repeat all 16 journeys against the standard chat handler without a driver or provider credentials. The ledger remains synthetic and external requests are blocked in both runs. Browser CI runs both modes.
+
 ## Opt-in Codex verification
 
 After installing Chromium as above, `make codex-check` or `PYTHONPATH=backend .venv/bin/python e2e/acceptance.py --codex` uses real Codex classification for synthetic prompts, including supplier safety and a read-only invoice check. This uses the operator's ChatGPT plan. The default CI command stays scripted. See [the demo guide](../docs/CHAT_SECURITY.md).

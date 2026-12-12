@@ -129,9 +129,12 @@ def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
         if not isinstance(result, dict):
             raise ValueError("Expected a JSON object")
         return result
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
-        if not isinstance(error, httpx.HTTPError):
-            signals.flag("model")
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        signals.flag("model")
+        raise BankError(
+            503, "chat_format", "Raksha could not interpret that request. Please try again."
+        ) from error
+    except httpx.HTTPError as error:
         raise BankError(
             503,
             "chat_unavailable",
@@ -315,10 +318,19 @@ def answer(
             intent = Intent.model_validate(
                 basic_chat.offline_intent(message, payments=error.code != "chat_unavailable")
             )
+            if (
+                error.code == "chat_unavailable"
+                and intent.action == "general"
+                and intent.topic == "other"
+            ):
+                raise
     language = intent.language
     if intent.action == "general" or intent.topic in SAFETY_TOPICS:
+        copy = PUBLIC_ANSWERS[intent.topic]
+        if basic and intent.topic == "other" and actor and actor.role in {"client", "advisor"}:
+            copy = basic_chat.CLIENT_HELP
         result = {
-            "message": say(PUBLIC_ANSWERS[intent.topic]),
+            "message": say(copy),
             "warning": intent.topic in SAFETY_TOPICS,
         }
     elif not actor or not banking:
