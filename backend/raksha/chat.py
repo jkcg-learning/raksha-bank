@@ -305,7 +305,23 @@ def answer(
         intent = Intent.model_validate(quick)
     else:
         try:
-            intent = classify(db, message, actor.role if actor else "visitor", driver)
+            if driver is None and settings().chat_engine == "agent":
+                # Deep agent (planner + subagents). It answers read-only questions itself;
+                # payment requests return to the server code below, unchanged.
+                from . import agent
+
+                outcome, reply = agent.run(db, browser, actor, banking, message, selected_target)
+                if outcome.action == "reply":
+                    remember_language(db, browser, outcome.language)
+                    return {"message": reply, "warning": outcome.warning}
+                intent = Intent(
+                    action=outcome.action,
+                    language=outcome.language,
+                    topic="other",
+                    target_name=outcome.target_name,
+                )
+            else:
+                intent = classify(db, message, actor.role if actor else "visitor", driver)
         except BankError as error:
             if driver is not None or error.code not in {
                 "chat_unconfigured",

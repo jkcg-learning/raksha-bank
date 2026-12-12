@@ -6,6 +6,7 @@ dependencies = [
   "fastapi>=0.115,<1", "uvicorn>=0.34,<1", "httpx>=0.28,<1",
   "sqlalchemy>=2.0,<3", "psycopg[binary]>=3.2,<4",
   "cryptography>=44", "argon2-cffi>=23", "pydantic-settings>=2,<3",
+  "deepagents==0.7.49", "langgraph==1.3.3", "langchain-openai==1.8.9",
 ]
 
 [project.optional-dependencies]
@@ -41,3 +42,4 @@ exclude = ["tests/"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["agent: runs the deep-agent chat engine"]

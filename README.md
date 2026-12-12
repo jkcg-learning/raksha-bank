@@ -27,7 +27,7 @@ flowchart LR
   subgraph Railway["Railway project vigilant-wonder - production - europe-west4 (Amsterdam)"]
     EDGE["Railway edge<br/>HTTPS / TLS"]
     WEB["raksha-bank (web)<br/>nginx + React build<br/>port 8080 - public"]
-    API["api<br/>FastAPI / uvicorn<br/>api.railway.internal:8000<br/>private only"]
+    API["api<br/>FastAPI / uvicorn + deep-agent chatbot<br/>(LangGraph / deepagents)<br/>api.railway.internal:8000<br/>private only"]
     DB[("Postgres<br/>users, encrypted tokens,<br/>sessions, drafts, rate limits")]
     COL["collector<br/>security telemetry<br/>collector.railway.internal:8443<br/>private TLS"]
     TEAM["team-overview<br/>read-only aggregates"]
@@ -111,6 +111,7 @@ railway service source connect --repo jkcg-learning/raksha-bank --branch main --
 - **Change infrastructure in `.railway/railway.ts`** and paste the `railway config plan` output into the PR. Don't click changes into the dashboard, because the next `apply` reverts them.
 - **Don't add a public domain or TCP proxy** to `api`, `Postgres` or `collector`.
 - **Emergency switches:**
+  - `railway variable set CHAT_ENGINE=classifier --service api`: rolls the chatbot back from the deep agent to the one-call router
   - `railway variable set RATE_LIMITS_ENABLED=false --service api`
   - `LLM_PROVIDER=mistral` as the model fallback
 - **Roll back** by redeploying the previous successful deployment in the Railway dashboard, or by reverting the commit on `main`. Never delete the Postgres volume.
