@@ -29,6 +29,7 @@ These rules apply to every teammate and every coding agent (Claude Code, Cursor,
 - Before starting any task, run `git fetch origin` and branch from the latest `origin/main`. Rebase or merge `origin/main` into a long-running branch before each push.
 - The owner has given standing authorization to merge accepted work into `main` through a pull request, as soon as its checks pass, so `main` always reflects current work. Never force-push `main` or a teammate's branch. Never rewrite, revert or drop a teammate's commits without asking them. Resolve conflicts by keeping both sides' intent.
 - Document every change in the same pull request. Any change to code, contracts, containers, CI, commands, environment variables or security controls updates the docs that describe it: this file when rules or boundaries change, [docs/HANDOFF.md](docs/HANDOFF.md) for current state, and the relevant guide or contract. CI (`scripts/check_docs_updated.py`) fails a pull request that changes behavior without a documentation change, unless the PR body has a line `Docs: not needed - <reason>`.
+- Security reports live in `.genesis/security-reports/` and are committed for the whole team. `blue-team.md` maps findings to issues #20–#33. Update it in the same PR whenever a finding is fixed, deferred or newly found.
 - Hackathon defense rules (service level, rate limits, guest versus signed-in chat, detection) are in [docs/HACKATHON.md](docs/HACKATHON.md#defense-implications-for-raksha-bank). Every hardening change follows them.
 
 ## Delivery
