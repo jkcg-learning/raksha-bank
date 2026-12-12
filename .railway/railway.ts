@@ -14,6 +14,8 @@ export default defineRailway(() => {
     build: { builder: "DOCKERFILE", dockerfilePath: "backend/Dockerfile" },
     healthcheck: "/healthz",
     healthcheckTimeout: 60,
+    // Imports original users only when the temporary BOOTSTRAP_JSON secret is set; else a no-op.
+    preDeploy: "python -m raksha.bootstrap",
     regions: { [REGION]: 1 },
     env: {
       // Private network only: the API has no public domain. This environment's private

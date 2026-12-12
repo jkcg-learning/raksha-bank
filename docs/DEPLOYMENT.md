@@ -48,7 +48,15 @@ Edit `.railway/railway.ts` in a PR, and paste the `plan` output into the PR body
   - `railway variable set RATE_LIMITS_ENABLED=false --service api`
   - S3 (#22) adds runtime flags that need no deploy.
 - **Rollback:** in the Railway dashboard, open the service, then Deployments, and redeploy the previous successful deployment. Alternatively, revert the commit on `main`. Never delete the Postgres volume.
-- **Original users import:** run `make bootstrap` from a teammate laptop against the Railway database's public URL. `private/bootstrap.json` never goes onto the server.
+- **Original users import:** the database has no public endpoint. The API's pre-deploy step (`python -m raksha.bootstrap`) imports users only when the temporary secret `BOOTSTRAP_JSON` is present. To import:
+
+  ```sh
+  railway variable set BOOTSTRAP_JSON --stdin --service api < private/bootstrap.json   # triggers a deploy
+  # wait for the deploy to succeed and check "Imported N original identities" in its logs, then:
+  railway variable delete BOOTSTRAP_JSON --service api
+  ```
+
+  The import is idempotent and skips existing users. Never leave `BOOTSTRAP_JSON` set after the import.
 
 ## Required hosting shape
 

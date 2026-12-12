@@ -1,4 +1,4 @@
-"""Import organizer-supplied credentials from an ignored local JSON file."""
+"""Import organizer-supplied credentials from an ignored local file or a temporary secret."""
 
 import json
 from pathlib import Path
@@ -15,10 +15,14 @@ def main() -> None:
     """Validate original identities with read-only calls and encrypt their tokens."""
     config = settings()
     path = Path(config.bootstrap_file)
-    if not path.exists():
-        print("No local bootstrap file; existing database identities are unchanged.")
+    secret = config.bootstrap_json.get_secret_value()
+    if secret:
+        source = json.loads(secret)
+    elif path.exists():
+        source = json.loads(path.read_text())
+    else:
+        print("No bootstrap source; existing database identities are unchanged.")
         return
-    source = json.loads(path.read_text())
     factory = make_session_factory()
     Base.metadata.create_all(factory.kw["bind"])
     master = MasterBank()
