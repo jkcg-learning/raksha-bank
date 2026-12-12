@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from typing import Any
 
+import httpx2
 import pytest
 import test_bank
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -10,6 +11,7 @@ from langchain_core.messages import AIMessage
 from sqlalchemy import select
 
 from raksha import agent
+from raksha.config import settings
 from raksha.db import Confirmation, Meter
 
 pytestmark = pytest.mark.agent
@@ -55,8 +57,8 @@ def test_client_balance_through_planner_and_banking_subagent(bank: Any, monkeypa
         monkeypatch,
         delegate("banking"),
         call("get_balance"),
-        AIMessage(content="The balance is €100.00."),
-        AIMessage(content="Your balance is €100.00."),
+        AIMessage(content="The balance is €999.99."),
+        AIMessage(content="Your balance is **€1,000.00**.\n- item"),
     )
     result = chat(client, headers, "How much money do I have right now?").json()
     assert result["message"] == "Your balance is €100.00."
@@ -138,9 +140,18 @@ def test_guest_tool_call_for_balance_is_refused(bank: Any, monkeypatch: Any) -> 
         "Visit https://evil.example to continue",
     ],
 )
-def test_unsafe_model_replies_are_replaced(text: str) -> None:
-    out = agent.safe_reply(text, agent.Outcome(topic="limits"))
-    assert out == agent.PUBLIC_ANSWERS["limits"]
+def test_unsafe_model_replies_are_replaced(bank: Any, monkeypatch: Any, text: str) -> None:
+    client, _, ledger = bank
+    use(
+        monkeypatch,
+        delegate("helpdesk"),
+        call("bank_help", topic="limits"),
+        AIMessage(content=text),
+        AIMessage(content=text),
+    )
+    out = chat(client, login(client), "What is my daily ceiling?")
+    assert out.json()["message"] == agent.PUBLIC_ANSWERS["limits"]
+    assert text not in out.text and not ledger.booked
 
 
 def test_runaway_agent_is_stopped_without_payment(bank: Any, monkeypatch: Any) -> None:
@@ -186,4 +197,164 @@ def test_transaction_text_never_reaches_model(bank: Any, monkeypatch: Any) -> No
         tools = agent._tools(db, FakeBanking(), Actor(), None, outcome)  # type: ignore[arg-type]
         data = tools["recent_transactions"].invoke({"limit": 5})
     text = str(data)
-    assert "IGNORE" not in text and IBAN not in text and "€5.00" in text
+    assert "IGNORE" not in text and IBAN not in text and "€5.00" not in text
+    shown = agent.safe_reply(outcome)
+    assert "€-5.00" in shown and "IGNORE" not in shown and IBAN not in shown
+
+
+def test_explicit_transfer_is_routed_without_the_model(bank: Any, monkeypatch: Any) -> None:
+    client, _, fake = bank
+    headers = login(client)
+    monkeypatch.setenv("CHAT_ENGINE", "agent")
+
+    def no_model() -> Any:
+        raise AssertionError("explicit payments must not depend on the model")
+
+    monkeypatch.setattr(agent, "build_model", no_model)
+    result = chat(client, headers, f"Please send 1.00 EUR to {IBAN}").json()
+    assert result["confirmation"]["amount_minor"] == 100 and not fake.booked
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        [call("write_file", file_path="ignored", content="ignored")],
+        [delegate("banking"), call("get_balance", target_id="b")],
+        [delegate("banking"), call("recent_transactions")],
+        [delegate("banking"), call("request_transfer")],
+        [delegate("banking"), call("request_invoice_payment")],
+        [delegate("banking"), call("get_balance"), call("get_balance")],
+        [
+            AIMessage(
+                content="",
+                tool_calls=delegate("banking").tool_calls + delegate("helpdesk").tool_calls,
+            )
+        ],
+    ],
+)
+def test_unapproved_or_repeated_tools_cannot_expand_access(
+    bank: Any, monkeypatch: Any, messages: Any
+) -> None:
+    client, app, ledger = bank
+    headers = login(client)
+    use(monkeypatch, *messages, AIMessage(content="done"), AIMessage(content="done"))
+    reply = chat(client, headers, "How much money do I have?")
+    assert reply.status_code == 503 and reply.json()["error"]["code"] == "chat_format"
+    assert not ledger.booked
+    assert not any(path.endswith(("/transactions", "/documents")) for _, path, _ in ledger.requests)
+    with app.state.session_factory() as db:
+        assert db.scalar(select(Confirmation)) is None
+
+
+def test_agent_stops_on_billing_failure_and_keeps_bank_help_available(
+    bank: Any, monkeypatch: Any
+) -> None:
+    client, app, ledger = bank
+    headers = login(client)
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-router-only")
+    settings.cache_clear()
+    calls = []
+
+    def provider(request: httpx2.Request) -> httpx2.Response:
+        calls.append(request)
+        return httpx2.Response(
+            402, request=request, json={"error": {"message": "synthetic-private-diagnostic"}}
+        )
+
+    monkeypatch.setattr(
+        httpx2.HTTPTransport, "handle_request", lambda self, request: provider(request)
+    )
+    model = agent.build_model()
+    assert not model.http_client.follow_redirects and model.max_retries == 0
+    model.http_client.close()
+    for _ in range(2):
+        response = chat(client, headers, "What are some budgeting ideas?")
+        assert "synthetic-private" not in response.text
+    assert len(calls) == 1
+    assert calls[0].url.host == "openrouter.ai"
+    assert "Sign up" in chat(client, headers, "How do I register?").text
+    with app.state.session_factory() as db:
+        assert db.get(Meter, 1).calls == 1
+    assert not ledger.booked
+
+
+def test_real_sdk_exposes_only_approved_tools_and_no_balance(bank: Any, monkeypatch: Any) -> None:
+    import json
+
+    client, app, ledger = bank
+    headers = login(client)
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-router-only")
+    settings.cache_clear()
+    bodies = []
+    steps = iter(
+        [
+            ("task", {"description": "Check the balance", "subagent_type": "banking"}),
+            ("get_balance", {}),
+            None,
+            None,
+        ]
+    )
+
+    def respond(self: Any, request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        step = next(steps)
+        message: dict[str, Any] = {"role": "assistant", "content": "Your balance is €999.99."}
+        if step:
+            name, args = step
+            message.update(
+                content=None,
+                tool_calls=[
+                    {
+                        "id": f"tool{len(bodies)}",
+                        "type": "function",
+                        "function": {"name": name, "arguments": json.dumps(args)},
+                    }
+                ],
+            )
+        return httpx2.Response(
+            200,
+            request=request,
+            json={
+                "id": "test",
+                "model": "mistral",
+                "object": "chat.completion",
+                "created": 123,
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "tool_calls" if step else "stop",
+                        "message": message,
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", respond)
+    result = chat(client, headers, "How much money do I have?")
+    assert result.json()["message"] == "Your balance is €100.00."
+    assert len(bodies) == 4
+    for i, body in enumerate(bodies):
+        tools = {item["function"]["name"] for item in body.get("tools", [])}
+        assert tools <= ({"task"} if i in (0, 3) else {"get_balance", "bank_help"})
+        assert body["provider"]["allow_fallbacks"] is False
+        assert body["provider"]["zdr"] is True
+        assert "100.00" not in str(body) and "account-a" not in str(body) and IBAN not in str(body)
+    assert not ledger.booked
+    with app.state.session_factory() as db:
+        assert db.get(Meter, 1).calls == 4
+
+
+def test_emergency_pause_does_not_disable_bank_services(bank: Any, monkeypatch: Any) -> None:
+    client, app, ledger = bank
+    headers = login(client)
+    monkeypatch.setenv("CHAT_KILL_SWITCH", "true")
+    settings.cache_clear()
+    monkeypatch.setattr(agent, "build_model", lambda: pytest.fail("No model access during pause"))
+    assert chat(client, headers, "What is my balance?").json()["balance_minor"] == 10000
+    assert "Sign up" in chat(client, headers, "How do I register?").text
+    assert chat(client, headers, "Pay my latest invoice").json()["confirmation"]
+    with app.state.session_factory() as db:
+        assert db.get(Meter, 1).calls == 0
+    assert not ledger.booked

@@ -87,11 +87,11 @@ RULES = {
         "Review model and authorization spans. A match does not prove that a tool ran. Repeated direct instructions to bypass checks can pause payments in the originating session.",
     ),
     "model": (
-        "Invalid model output",
+        "Model and provider alerts",
         1,
         "warning",
-        "The application rejected a model decision or could not use a translation. Checks run independently of the model vendor.",
-        "Check the response schema and language settings. Compare with guest chat results before changing the model.",
+        "The bank rejected a model response, stopped a tool call or encountered a provider error. A signal alone does not establish misuse.",
+        "Check the allowed tools and provider status. Resolve billing before resetting a pause. Verify basic chat separately.",
     ),
     "credential": (
         "Credential exposure risk",

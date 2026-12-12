@@ -18,7 +18,7 @@ INSPECTION = (
 _COPY = {
     "fr": {
         CLIENT_HELP: "Essayez « Quel est mon solde ? » ou « Vérifier ma dernière facture ». Pour un virement, saisissez « Envoyer 10 EUR à » suivi de l’IBAN vérifié, puis vérifiez les détails avant de confirmer.",
-        "signup": "Choisissez Sign up sur la page d’accueil. Indiquez un identifiant, un mot de passe, votre nom complet, votre adresse, votre téléphone et un IBAN de référence. Le solde initial est de 0 EUR.",
+        "signup": "Pour ouvrir un compte, choisissez Sign up sur la page d’accueil. Indiquez un identifiant, un mot de passe, votre nom complet, votre adresse, votre téléphone et un IBAN de référence. Le solde initial est de 0 EUR.",
         "limits": "Le plafond habituel sur cinq minutes est de 200 EUR pour un compte standard et de 2 000 EUR pour un compte premium. Votre plafond personnalisé et votre solde disponible s’appliquent.",
         "services": "Raksha propose la consultation du solde et des transactions, les virements, les paiements programmés et la gestion du profil et des documents.",
         "scheduled": "Dans Scheduled payments, saisissez l’IBAN vérifié et le montant, puis choisissez la fréquence et la première échéance.",
@@ -59,6 +59,7 @@ def local_text(text: str, language: str) -> str:
 
 
 def language_for(text: str) -> str:
+    """Pick a reviewed translation when the request language is recognized."""
     if re.search(r"[\u3400-\u9fff]", text):
         return "zh"
     if re.search(

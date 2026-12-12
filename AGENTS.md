@@ -16,6 +16,7 @@ The [Codex chat demo](docs/CHAT_SECURITY.md) is a trusted loopback-only simulati
 
 ## Boundaries
 
+- Keep payment and document commands out of planner tools. Enforce request-specific tool permissions at dispatch. Render account figures in bank code and reserve provider calls through the shared model guard.
 - Browser code depends only on HTTP contracts in `contracts/`. API code owns persistence and token access. Keep modules acyclic.
 - Use actor/session identity from the server, not body-supplied roles or model output. Clients access only themselves; advisors act only for clients; admins cannot move money.
 - Check document and schedule membership before using organizer ID-based routes. The master bank does not enforce internal role permissions.

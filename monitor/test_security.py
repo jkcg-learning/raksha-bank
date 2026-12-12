@@ -115,7 +115,7 @@ def test_prompt_indicators_are_local_and_non_blocking(text):
         signals.current.reset(token)
 
 
-def test_credential_masking_and_translation_fallback():
+def test_credential_masking_in_both_model_inputs_and_bank_results():
     record = signals.Signals()
     token = signals.current.set(record)
     marker = "Bearer " + "z" * 22
@@ -125,8 +125,6 @@ def test_credential_masking_and_translation_fallback():
         ) as model:
             chat.classify(None, marker, "visitor")
             assert marker not in str(model.call_args)
-        with patch.object(chat, "model_json", return_value={"text": marker}):
-            assert chat.localize(None, "Payment cancelled", "fr") == "Payment cancelled"
         assert clean({"data": [{"access_token": marker, "status": "ACTIVE"}]}) == {
             "data": [{"status": "active"}]
         }

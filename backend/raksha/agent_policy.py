@@ -33,12 +33,7 @@ def requested_tool(message: str) -> str | None:
     intent = basic_chat.offline_intent(message, payments=True)
     if intent["topic"] != "other":
         return None
-    return {
-        "invoice": "request_invoice_payment",
-        "transfer": "request_transfer",
-        "check_invoice": "check_latest_invoice",
-        "balance": "get_balance",
-    }.get(intent["action"]) or read_tool(message)
+    return read_tool(message)
 
 
 def refused() -> BankError:
@@ -58,6 +53,7 @@ class ToolPolicy(AgentMiddleware[Any, Any]):
         self.called = False
 
     def wrap_model_call(self, request: Any, handler: Any) -> Any:
+        """Limit advertised tools and reject unexpected output before any dispatch."""
         tools = [tool for tool in request.tools if getattr(tool, "name", None) in self.allowed]
         result = handler(request.override(tools=tools))
         calls = []
@@ -71,14 +67,16 @@ class ToolPolicy(AgentMiddleware[Any, Any]):
         return result
 
     def wrap_tool_call(self, request: Any, handler: Any) -> Any:
+        """Enforce the allowlist even for tools inserted by framework middleware."""
         call = request.tool_call
         if self.called or call["name"] not in self.allowed:
+            raise refused()
+        if request.tool is None or not set(call["args"]).issubset(request.tool.args):
             raise refused()
         if call["name"] == "task" and call["args"].get("subagent_type") not in {
             "helpdesk",
             "general-purpose",
             "banking",
-            "invoices",
         }:
             raise refused()
         self.called = True
