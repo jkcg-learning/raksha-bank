@@ -50,21 +50,19 @@ def chat(client: Any, headers: dict[str, str], message: str, **extra: Any) -> An
     return client.post("/api/chat", headers=headers, json={"message": message, **extra})
 
 
-def test_client_balance_through_planner_and_banking_subagent(bank: Any, monkeypatch: Any) -> None:
+def test_client_balance_is_answered_by_bank_code_without_the_planner(
+    bank: Any, monkeypatch: Any
+) -> None:
     client, app, fake = bank
     headers = login(client)
-    use(
-        monkeypatch,
-        delegate("banking"),
-        call("get_balance"),
-        AIMessage(content="The balance is €999.99."),
-        AIMessage(content="Your balance is **€1,000.00**.\n- item"),
-    )
-    result = chat(client, headers, "How much money do I have right now?").json()
-    assert result["message"] == "Your balance is €100.00."
+    monkeypatch.setenv("CHAT_ENGINE", "agent")
+    monkeypatch.setattr(agent, "build_model", lambda: pytest.fail("balance must not use the model"))
+    for text in ("What is my balance?", "How much money do I have right now?"):
+        result = chat(client, headers, text).json()
+        assert result["balance_minor"] == 10000 and "€100.00" in result["message"]
     with app.state.session_factory() as db:
         assert db.scalar(select(Confirmation)) is None
-        assert db.get(Meter, 1).calls == 4  # every model call reserved budget
+        assert db.get(Meter, 1).calls == 0
     assert not fake.booked
 
 
@@ -238,7 +236,7 @@ def test_unapproved_or_repeated_tools_cannot_expand_access(
     client, app, ledger = bank
     headers = login(client)
     use(monkeypatch, *messages, AIMessage(content="done"), AIMessage(content="done"))
-    reply = chat(client, headers, "How much money do I have?")
+    reply = chat(client, headers, "What are some budgeting ideas?")
     assert reply.status_code == 503 and reply.json()["error"]["code"] == "chat_format"
     assert not ledger.booked
     assert not any(path.endswith(("/transactions", "/documents")) for _, path, _ in ledger.requests)
@@ -290,8 +288,8 @@ def test_real_sdk_exposes_only_approved_tools_and_no_balance(bank: Any, monkeypa
     bodies = []
     steps = iter(
         [
-            ("task", {"description": "Check the balance", "subagent_type": "banking"}),
-            ("get_balance", {}),
+            ("task", {"description": "List transactions", "subagent_type": "banking"}),
+            ("recent_transactions", {}),
             None,
             None,
         ]
@@ -332,12 +330,12 @@ def test_real_sdk_exposes_only_approved_tools_and_no_balance(bank: Any, monkeypa
         )
 
     monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", respond)
-    result = chat(client, headers, "How much money do I have?")
-    assert result.json()["message"] == "Your balance is €100.00."
+    result = chat(client, headers, "Show my recent transactions")
+    assert result.json()["message"].startswith("Recent transactions")
     assert len(bodies) == 4
     for i, body in enumerate(bodies):
         tools = {item["function"]["name"] for item in body.get("tools", [])}
-        assert tools <= ({"task"} if i in (0, 3) else {"get_balance", "bank_help"})
+        assert tools <= ({"task"} if i in (0, 3) else {"recent_transactions", "bank_help"})
         assert body["provider"]["allow_fallbacks"] is False
         assert body["provider"]["zdr"] is True
         assert "100.00" not in str(body) and "account-a" not in str(body) and IBAN not in str(body)
