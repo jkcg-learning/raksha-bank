@@ -7,7 +7,7 @@
 | Public URL | https://raksha-bank-production.up.railway.app (register this on the game website) |
 | Project / environment | `vigilant-wonder` / `production`, region `europe-west4-drams3a` (Amsterdam) |
 | `raksha-bank` service | Web: `frontend/Dockerfile` (nginx + React), port 8080, the only public service |
-| `api` service | `backend/Dockerfile`, private only, at `api.railway.internal:8000` (IPv6, `API_HOST=::`) |
+| `api` service | `backend/Dockerfile`, private only, at `api.railway.internal:8000` (`API_HOST=0.0.0.0`; binding `::` failed Railway health checks) |
 | `Postgres` | Railway PostgreSQL. The API reads `DATABASE_URL` by reference. |
 
 **Every merge to `main` deploys automatically.** Both services build from `main`. Railway switches traffic only after the new deployment passes its health check (`/healthz` for the API, `/` for the web). A red health check leaves the previous deployment serving. Merge only green PRs.
@@ -26,7 +26,9 @@ Settings live on the Railway services, never in Git:
   ```
 
   `.railway/railway.ts` marks them `preserve()`, so applying the config never overwrites them. Changing `TOKEN_ENCRYPTION_KEY` makes every stored user token unreadable.
-- `TRUSTED_PROXY_HOPS=2`: the Railway edge and nginx both append to `X-Forwarded-For`. Re-verify with the client-attribution check below after any proxy change.
+- `TRUSTED_PROXY_HOPS=3`. Verified from nginx logs: Railway delivers `X-Forwarded-For: <client>, <edge-ip>`, where the edge IP changes per request, and nginx appends its own peer. With 2, every request looked like a new client and per-IP limits never triggered. After any proxy change, re-verify with a burst of 70 parallel guest chat requests. Some must return 429, including when `X-Forwarded-For` is spoofed.
+- nginx resolves the API over IPv4 only (`ipv6=off`). The private DNS also returns AAAA records, and connections to them were refused.
+- All venue participants may share one public IP. Per-IP limits (login 60, chat 60 per minute) apply to everyone behind that address. If legitimate users or organizer checks hit 429, raise or disable the IP buckets first; the per-user, per-session and per-username buckets stay precise.
 
 ### Change infrastructure
 

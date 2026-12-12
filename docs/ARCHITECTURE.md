@@ -22,7 +22,7 @@ Limits are stored in PostgreSQL `rate_windows` under HMAC keys. No raw IP or use
 | Signup | 5 per hour per IP, 2 per hour per session, 30 per hour globally |
 | Chat | 60 per minute per IP; 30 per minute per signed-in user; 20 per minute per guest session |
 
-A 429 response carries `Retry-After`. The client IP is the `X-Forwarded-For` entry `TRUSTED_PROXY_HOPS` places from the right. Entries further left are client-supplied and ignored. Set the value to the exact number of proxies that append to the header: 1 for local nginx, 2 behind a PaaS edge plus nginx. If the API port is ever exposed, set it to 0. `RATE_LIMITS_ENABLED=false` is the emergency off switch; runtime per-bucket flags arrive with S3 (#22).
+A 429 response carries `Retry-After`. The client IP is the `X-Forwarded-For` entry `TRUSTED_PROXY_HOPS` places from the right. Entries further left are client-supplied and ignored. Set the value to the exact number of proxies that append to the header: 1 for local nginx, 3 on Railway (verified; see [DEPLOYMENT.md](DEPLOYMENT.md)). If the API port is ever exposed, set it to 0. `RATE_LIMITS_ENABLED=false` is the emergency off switch; runtime per-bucket flags arrive with S3 (#22).
 
 ## Trust and data boundaries
 

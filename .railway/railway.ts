@@ -16,13 +16,15 @@ export default defineRailway(() => {
     healthcheckTimeout: 60,
     regions: { [REGION]: 1 },
     env: {
-      // Private network only: the API has no public domain.
-      API_HOST: "::",
+      // Private network only: the API has no public domain. This environment's private
+      // network and health checks reach IPv4; binding "::" failed health checks (2026-12-12).
+      API_HOST: "0.0.0.0",
       API_PORT: "8000",
       PORT: "8000",
       DATABASE_URL: db.env.DATABASE_URL,
-      // Railway edge + nginx both append to X-Forwarded-For.
-      TRUSTED_PROXY_HOPS: "2",
+      // Verified 2026-12-12 from nginx logs: Railway delivers "client, edge-ip" and nginx
+      // appends its peer, so the client is 3 entries from the right.
+      TRUSTED_PROXY_HOPS: "3",
       SECURE_COOKIES: "true",
       ALLOWED_ORIGINS: "https://${{raksha-bank.RAILWAY_PUBLIC_DOMAIN}}",
       RATE_LIMITS_ENABLED: "true",
