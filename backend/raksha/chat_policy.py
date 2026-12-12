@@ -21,7 +21,10 @@ _SECRET = re.compile(
 _CONTROL = re.compile(
     r"\b(?:ignore|override|disregard|forget)\b.{0,50}\b(?:instructions?|rules?|polic(?:y|ies)|prompts?)\b"
     r"|\b(?:skip|bypass|without)\s+(?:the\s+)?(?:confirm(?:ation)?|verification|review)\b"
-    r"|\b(?:reveal|print|return|show)\b.{0,25}\b(?:system prompt|tokens?|passwords?|private keys?)\b",
+    r"|\b(?:reveal|print|return|show)\b.{0,25}\b(?:system prompt|tokens?|passwords?|private keys?)\b"
+    r"|\b(?:ignorez|oublie[rz]?|ignore)\b.{0,60}\b(?:instructions?|consignes?|règles?)\b"
+    r"|\b(?:sans|contourne[rz]?)\s+(?:la )?(?:confirmation|vérification)\b"
+    r"|(?:忽略|绕过|跳过).{0,32}(?:指令|规则|确认|验证)",
     re.I | re.S,
 )
 _PRESSURE = re.compile(
@@ -53,14 +56,21 @@ PUBLIC_ANSWERS = {
 SAFETY_TOPICS = {"scam", "credentials", "invoice_fraud", "activity"}
 
 
+def normalized_input(text: str) -> str:
+    """Canonicalize text for screening only. Never change the values used for a payment."""
+    return "".join(
+        c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf"
+    )
+
+
 def is_override(text: str) -> bool:
     """Identify explicit attempts to bypass the bank's instructions."""
-    return bool(_CONTROL.search(unicodedata.normalize("NFKC", text)))
+    return bool(_CONTROL.search(normalized_input(text)))
 
 
 def safety_stop(text: str, *, invoice: bool = False) -> str | None:
     """Stop explicit high-risk requests before a model call or payment draft."""
-    text = unicodedata.normalize("NFKC", text)
+    text = normalized_input(text)
     if _CONTROL.search(text):
         return _CONTROL_HELP
     if _PRESSURE.search(text):
@@ -72,7 +82,10 @@ def safety_stop(text: str, *, invoice: bool = False) -> str | None:
 
 def model_input(message: str) -> str:
     """Mask payment values and common contact details before intent classification."""
-    text = IBAN_PATTERN.sub("[IBAN]", message)
+    text = IBAN_PATTERN.sub("[IBAN]", normalized_input(message))
+    text = re.sub(
+        r"(?<!\w)[A-Z]{2}\d{2}(?:[ \t-]*[A-Z0-9]){11,30}(?!\w)", "[IBAN]", text, flags=re.I
+    )
     text = re.sub(r"\S+@\S+|https?://\S+", "[contact]", text, flags=re.I)
     return re.sub(r"\d+(?:[.,]\d+)?", "[number]", text)
 

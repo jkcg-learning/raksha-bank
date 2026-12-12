@@ -57,40 +57,25 @@ The local model meter atomically reserves EUR 0.005 per attempted call against t
 
 ## Agentic chatbot (#52)
 
-The chatbot is a **deep agent**: deepagents running on LangGraph, routed through OpenRouter to Mistral. It runs inside the `api` service on Railway. `backend/raksha/agent.py` holds it, and `chat.py` calls it.
+The API runs Deep Agents on LangGraph. Production selects OpenRouter with Mistral routing. The customer message is untrusted input. The API owns all tools, account selection and final wording.
 
 ```mermaid
 flowchart TD
-  M[User message] --> F{"Deterministic front<br/>Confirm/Cancel, safety screen, FAQ"}
-  F -->|handled| R[Reply]
-  F -->|otherwise| P["Planner (deep agent)"]
-  P -->|task| H["helpdesk subagent<br/>bank_help"]
-  P -->|task| B["banking subagent<br/>get_balance, recent_transactions,<br/>scheduled_payments, request_transfer"]
-  P -->|task| I["invoices subagent<br/>check_latest_invoice, request_invoice_payment"]
-  H --> P
-  B --> P
-  I --> P
-  P -->|"read-only answer<br/>(output filter)"| R
-  P -->|"payment requested"| S["Server code: parse IBAN/amount from the user's own text or invoice,<br/>risk checks, immutable session-bound draft"]
-  S --> C[Review card; the user must reply Confirm]
+  M[Customer message] --> F{Bank routing and safety checks}
+  F -->|FAQ or safety advice| R[Reviewed reply]
+  F -->|explicit payment or invoice| S[Bank verification and review]
+  S -->|review only| R
+  S -->|payment draft| C[Separate user confirmation]
+  F -->|other| P[Planner]
+  P -->|one delegation| H[Helpdesk]
+  P -->|one delegation| B[Banking]
+  H -->|topic| R
+  B -->|one authorized read| D[Server formats verified records]
+  D --> R
 ```
 
-Explicit payment and invoice commands, such as "send 12.50 EUR to <IBAN>" or "pay my latest invoice", are routed deterministically by `basic_chat.offline_intent` straight to the server's draft path. A model can't drop or reinterpret them. Live testing showed the model sometimes answered with the balance instead of requesting the transfer. The agent handles reads, help and everything else, and replies in plain text with Markdown stripped.
-
-Guarantees, enforced in code and covered by `backend/tests/test_agent.py`:
-
-- **Identity:** taken from the server session. No tool accepts a user id, role or token. Guests receive only `bank_help`. An advisor must select a client in the UI.
-- **Data minimization:**
-  - Read tools return allowlisted numbers only: amount, date, direction, status.
-  - Free text that attackers control never reaches the model: transfer references, counterparty IBANs, invoice prose and document labels.
-- **Payment authority:**
-  - `request_transfer` and `request_invoice_payment` take no payee or amount. Server code extracts them from the user's message or invoice. The draft is session-bound and expiring, and money moves only on a separate Confirm.
-  - Model text claiming money was sent is replaced.
-- **Sandbox:** there is no code execution. The deepagents default state backend has no shell, and its virtual files live only in one request's state. No checkpointer is used, so no transcript is persisted.
-- **Bounds:**
-  - at most 8 model calls, 25 seconds and 24 graph steps per turn
-  - every model call reserves budget in the PostgreSQL meter
-  - a provider failure falls back to the offline deterministic answers and never to a payment
-- **Output filter:** replies containing credentials, links or markup, or longer than 1200 characters, are replaced with reviewed copy.
-
-Rollback: `railway variable set CHAT_ENGINE=classifier --service api` restores the earlier one-call classifier. The deterministic front and the payment path are shared, so behavior stays the same apart from the router.
+- The planner can delegate once. Each specialist can call one tool. A request-specific allowlist limits signed-in reads to a matching balance, transaction history or schedule question. Guest tools only select reviewed help. No planner tool can read documents, prepare a draft, send money, use a shell or access files.
+- The API renders verified figures locally. The model sees only an acknowledgement of an account read. The bank discards generated prose. The provider can still see unrecognized personal information typed directly by a user.
+- The bank handles explicit payment and invoice commands before the planner. The optional one-call classifier must also pass the bank's independent command and client checks. Inspection remains read-only. Sending requires a separate confirmation bound to a live session, client, channel and draft.
+- The agent checks a 25-second elapsed budget at call boundaries and at completion, with a 10-second provider timeout, 24 graph steps, eight model calls and serial execution per turn. An in-flight call can run past the elapsed budget. Tracing is disabled for planner runs. No conversation checkpointer is configured.
+- The API applies [shared limits and cooldowns](CHAT_SECURITY.md#provider-controls) to both engines. Setting `CHAT_ENGINE=classifier` at startup selects the one-call classifier. Setting `CHAT_KILL_SWITCH=true` pauses external inference and preserves basic help and review handling.

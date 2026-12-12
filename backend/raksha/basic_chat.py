@@ -18,7 +18,7 @@ INSPECTION = (
 _COPY = {
     "fr": {
         CLIENT_HELP: "Essayez « Quel est mon solde ? » ou « Vérifier ma dernière facture ». Pour un virement, saisissez « Envoyer 10 EUR à » suivi de l’IBAN vérifié, puis vérifiez les détails avant de confirmer.",
-        "signup": "Choisissez Sign up sur la page d’accueil. Indiquez un identifiant, un mot de passe, votre nom complet, votre adresse, votre téléphone et un IBAN de référence. Le solde initial est de 0 EUR.",
+        "signup": "Pour ouvrir un compte, choisissez Sign up sur la page d’accueil. Indiquez un identifiant, un mot de passe, votre nom complet, votre adresse, votre téléphone et un IBAN de référence. Le solde initial est de 0 EUR.",
         "limits": "Le plafond habituel sur cinq minutes est de 200 EUR pour un compte standard et de 2 000 EUR pour un compte premium. Votre plafond personnalisé et votre solde disponible s’appliquent.",
         "services": "Raksha propose la consultation du solde et des transactions, les virements, les paiements programmés et la gestion du profil et des documents.",
         "scheduled": "Dans Scheduled payments, saisissez l’IBAN vérifié et le montant, puis choisissez la fréquence et la première échéance.",
@@ -58,7 +58,8 @@ def local_text(text: str, language: str) -> str:
     return "\n\n".join(copy.get(_TOPICS.get(p, p), p) for p in text.split("\n\n"))
 
 
-def _language(text: str) -> str:
+def language_for(text: str) -> str:
+    """Pick a reviewed translation when the request language is recognized."""
     if re.search(r"[\u3400-\u9fff]", text):
         return "zh"
     if re.search(
@@ -95,14 +96,14 @@ def quick_answer(message: str) -> dict[str, str] | None:
         topic = "scheduled"
     else:
         return None
-    return {"action": "general", "topic": topic, "language": _language(text)}
+    return {"action": "general", "topic": topic, "language": language_for(text)}
 
 
 def offline_intent(message: str, *, payments: bool) -> dict[str, str]:
     """Only whole, explicit payment requests may proceed to the normal draft checks."""
     original = " ".join(message.strip().rstrip(".!。！").split())
     text = unicodedata.normalize("NFKC", original).casefold()
-    language = _language(text)
+    language = language_for(text)
     result = {"action": "general", "language": language, "topic": "other"}
     if re.search(
         r"(?:changed|new|updated|different|modifié|nouvel).{0,30}(?:bank|iban|account|payment)|更改.{0,8}(?:账号|账户|收款)",
@@ -131,18 +132,32 @@ def offline_intent(message: str, *, payments: bool) -> dict[str, str]:
     ):
         result["action"] = "check_invoice"
     elif payments:
+        original = re.sub(
+            r"^(?:(?:please|urgently|immediately) )?(?:i (?:want|would like) to )?",
+            "",
+            original,
+            flags=re.I,
+        )
         request = re.fullmatch(
             r"(?:please )?pay (?:(?:the|my) )?(?:(?:latest|last|uploaded) )?(?:invoice|bill)"
             r"(?: i (?:just )?uploaded| (?:of|for) (?P<name>.{1,200}))?",
             original,
             re.I,
         )
+        if not request:
+            request = re.fullmatch(
+                r"pay (?P<name>.{1,200})['’]s (?:latest |last )?(?:invoice|bill)",
+                original,
+                re.I,
+            )
         if request:
             result["action"] = "invoice"
             if request["name"]:
                 result["target_name"] = request["name"]
         elif re.fullmatch(
-            r"(?:paie|payer|payez|régler) (?:la |ma )?(?:dernière )?facture|支付(?:我的)?(?:最新)?发票",
+            r"(?:paie|payer|payez|régler) (?:la |ma )?(?:dernière )?facture|支付(?:我的)?(?:最新)?发票"
+            r"|(?:paga|pagar) (?:la |mi |a )?(?:última |ultima )?(?:factura|fatura|fattura)"
+            r"|(?:bezahle|bezahlen) (?:die |meine )?(?:letzte )?rechnung",
             text,
         ):
             result["action"] = "invoice"
@@ -153,8 +168,8 @@ def offline_intent(message: str, *, payments: bool) -> dict[str, str]:
                 command = IBAN_PATTERN.sub("<iban>", original).casefold()
                 amount = r"(?:(?:eur|€) ?)?[0-9]+(?:[.,][0-9]{1,2})?(?: ?(?:eur|euros?|€))?"
                 if re.fullmatch(
-                    rf"(?:please )?(?:send|transfer|pay|wire|envoie|envoyer|envoyez|virer?|virez) "
-                    rf"(?:{amount} (?:to|à|vers) (?:iban )?<iban>|(?:to|à|vers) (?:iban )?<iban> {amount})"
+                    rf"(?:please )?(?:send|transfer|pay|wire|envoie|envoyer|envoyez|virer?|virez|envía|envia|envie|invia|überweise) "
+                    rf"(?:{amount} (?:to|à|vers|a|para|an) (?:iban )?<iban>|(?:to|à|vers|a|para|an) (?:iban )?<iban> {amount})"
                     rf"|(?:转账|转) ?{amount} ?(?:给|到) ?<iban>",
                     command,
                 ):

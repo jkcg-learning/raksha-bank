@@ -12,6 +12,10 @@ The [operator handoff](../monitor/CLOUD.md) covers the Local and Cloud views. [E
 
 The deployed guest endpoint returned HTTP 503 with `chat_unconfigured` on a signup question. [Basic banking help](CHAT_SECURITY.md#banking-help-without-a-model-key) now handles common requests without a model key. The composer remains usable and `GET /api/session` distinguishes `chat_available` from `model_configured`. The [post-deployment check](DEPLOYMENT.md#post-deployment-guest-checks) now requests signup guidance as well as security status. Verify the public web and API together after release.
 
+## Agent protection and recovery
+
+The [provider controls](CHAT_SECURITY.md#provider-controls) cover the planner and classifier. The planner can select reviewed help or request one matching read. Payment and invoice commands stay with the bank. Verify the provider separately from the bank's built-in signup and session security checks. A successful guest check does not establish that inference is working. The background review scan now also retires drafts that have lost local account authority.
+
 ## Local chatbot and dashboard integration
 
 The [Codex demo](CHAT_SECURITY.md) runs with `make codex`. It includes a real CLI driver, synthetic bank and private observer. The operator view has 21 signal categories and shows scan freshness, interval, session pauses and stale review closures. Admin chat can prioritize active categories. Session pauses use database-backed counters, independently of model availability. The regular stack still uses Mistral and its billing hold continues. See [verification](VERIFICATION.md) for test scope.

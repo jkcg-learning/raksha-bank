@@ -179,12 +179,11 @@ def test_safety_stop(message):
     assert safety_stop(message)
 
 
-def test_untrusted_translation_cannot_alter_amounts_or_supply_links():
-    for text in ("Pay 999", "http://example.invalid", "Email me@example.invalid", "<b>hello</b>"):
-        assert (
-            chat.localize(Mock(), "Review payment", "fr", Mock(return_value={"text": text}))
-            == "Review payment"
-        )
+def test_review_text_is_bank_owned_even_with_an_untrusted_driver():
+    from raksha.basic_chat import REVIEW, local_text
+
+    assert local_text(REVIEW, "fr").endswith("Confirm ou Cancel.")
+    assert local_text(REVIEW, "invalid") == REVIEW
 
 
 def test_admin_triage_uses_only_active_categories_and_rejects_untrusted_prose():

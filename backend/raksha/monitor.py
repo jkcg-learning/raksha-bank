@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import signals
-from .db import BrowserSession, Confirmation, RateWindow
+from .db import BrowserSession, Confirmation, RateWindow, User
 from .security import BankError
 
 SWEEP_SECONDS = 10
@@ -39,6 +39,7 @@ _EVENTS = {
     "override": "Unsafe chat instruction refused",
     "invoice_instruction": "Unsafe invoice flagged",
     "chat_format": "Model output rejected",
+    "chat_busy": "Model capacity reached",
     "chat_unavailable": "Assistant unavailable",
     "outcome_unknown": "Payment or write needs reconciliation",
     "payment_hold": "Payment blocked during session pause",
@@ -53,7 +54,7 @@ _ADVICE = {
     "credential": "Verify credential containment privately and coordinate any rotation with the owner.",
     "approval": "Inspect the rejected reviews and verify the selected client and payment channel.",
     "admin": "Compare the account changes with the approved administration requests.",
-    "model": "Inspect rejected model decisions. Keep payment approval in server code.",
+    "model": "Check model refusals and provider availability. Keep payment approval in server code.",
     "prompt": "Check the flagged instruction and verify whether a draft was created.",
     "pause": "Review the events leading to the payment pause before taking further action.",
     "risk": "Check the flagged payments for duplicate submissions or changed supplier details.",
@@ -221,7 +222,7 @@ class Monitor:
             }
 
     def scan(self, factory: sessionmaker[Session]) -> None:
-        """Retire orphaned, expired or superseded reviews without making bank calls."""
+        """Retire pending reviews that lost their session, authority or expiry window."""
         now = time.time()
         valid = exists().where(
             BrowserSession.id == Confirmation.session_id,
@@ -229,21 +230,31 @@ class Monitor:
             BrowserSession.pending_id == Confirmation.id,
             BrowserSession.expires > now,
         )
+        # Re-evaluate the same actor/target rules for pending web and chat reviews.
+        # This is local reconciliation. Confirmation still verifies the live account.
+        authorized_actor = exists().where(
+            User.id == Confirmation.actor_id,
+            or_(
+                User.role == "advisor",
+                (User.role == "client") & (Confirmation.actor_id == Confirmation.target_id),
+            ),
+        )
+        client_target = exists().where(User.id == Confirmation.target_id, User.role == "client")
         with factory() as db:
-            closed = len(
-                db.scalars(
-                    update(Confirmation)
-                    .where(
-                        Confirmation.state == "pending", or_(Confirmation.expires <= now, ~valid)
-                    )
-                    .values(state="cancelled")
-                    .returning(Confirmation.id)
-                    .execution_options(synchronize_session=False)
-                ).all()
+            invalid = (
+                update(Confirmation)
+                .where(
+                    Confirmation.state == "pending",
+                    or_(Confirmation.expires <= now, ~valid, ~authorized_actor, ~client_target),
+                )
+                .values(state="cancelled")
+                .execution_options(synchronize_session=False)
             )
+            # Count affected rows without collecting any payment IDs in the worker.
+            closed = db.connection().execute(invalid).rowcount
             db.execute(delete(RateWindow).where(RateWindow.expires <= now))
             db.commit()
-        if closed:
+        if closed > 0:
             self.record("stale_draft", closed)
         with self._lock:
             self._last_scan = now

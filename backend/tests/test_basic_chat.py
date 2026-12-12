@@ -124,3 +124,50 @@ def test_failed_inference_does_not_prepare_a_payment_or_retry(bank, monkeypatch,
     assert response.status_code == 503
     assert "confirmation" not in response.json() and "PRIVATE_MARKER" not in response.text
     assert not ledger.booked
+
+
+@pytest.mark.parametrize("word", ["Confirm?", "Confirm!", "yes?", "确认？", "Confirmer ?"])
+def test_question_or_punctuation_is_not_authorization(bank, word):
+    client, _, ledger = bank
+    headers = test_bank.login(client)
+    draft = ask(client, headers, f"Transfer €2.45 to {IBAN}")["confirmation"]
+    extra = {"confirmation_id": draft["confirmation_id"]}
+    assert ask(client, headers, word, **extra)["retain_review"]
+    assert not ledger.booked
+    assert ask(client, headers, "Cancel", **extra)["message"]
+    assert not ledger.booked
+
+
+@pytest.mark.parametrize(
+    "command", ["How do I pay my invoice?", "Do not pay my invoice", "I want help"]
+)
+def test_classifier_cannot_invent_a_payment_command(bank, monkeypatch, command):
+    client, _, ledger = bank
+    headers = test_bank.login(client)
+    monkeypatch.setattr("raksha.chat.model_json", lambda *_: {"action": "invoice"})
+    response = ask(client, headers, command)
+    assert response["warning"] and "confirmation" not in response
+    assert not any("/documents" in path for _, path, _ in ledger.requests)
+    assert not ledger.booked
+
+
+@pytest.mark.parametrize("change", ["target", "actor", "mismatch"])
+def test_guard_cancels_reviews_after_authority_change(bank, change):
+    from raksha.db import User
+
+    client, app, ledger = bank
+    headers = test_bank.login(client)
+    draft = ask(client, headers, f"Transfer €2.45 to {IBAN}")["confirmation"]
+    identifier = draft["confirmation_id"]
+    with app.state.session_factory() as db:
+        if change == "target":
+            db.get(User, "a").role = "advisor"
+        elif change == "actor":
+            db.get(User, "a").role = "admin"
+        else:
+            db.get(Confirmation, identifier).target_id = "b"
+        db.commit()
+    app.state.monitor.scan(app.state.session_factory)
+    with app.state.session_factory() as db:
+        assert db.get(Confirmation, identifier).state == "cancelled"
+    assert not ledger.booked

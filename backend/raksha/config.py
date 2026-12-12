@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     llm_provider: Literal["mistral", "openrouter"] = "mistral"
     # "agent": deepagents planner + subagents (default). "classifier": the earlier one-call router.
     chat_engine: Literal["agent", "classifier"] = "agent"
+    chat_kill_switch: bool = False
+    chat_daily_calls: int = Field(default=40, ge=1, le=2000)
+    chat_guest_pool_calls: int = Field(default=200, ge=1, le=2000)
+    chat_breaker_epoch: int = Field(default=0, ge=0)
     # Restrict each credential to its own HTTPS origin, even after a provider switch.
     openrouter_api_key: SecretStr = SecretStr("")
     openrouter_endpoint: str = Field(

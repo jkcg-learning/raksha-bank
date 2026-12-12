@@ -7,10 +7,9 @@ from typing import Any, Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from . import basic_chat, signals
+from . import basic_chat, model_guard, signals
 from .chat_policy import (
     PUBLIC_ANSWERS,
     SAFETY_TOPICS,
@@ -22,7 +21,7 @@ from .chat_policy import (
     safety_stop,
 )
 from .config import settings
-from .db import BrowserSession, Meter, User
+from .db import BrowserSession, User
 from .domain import Banking, invoice_fields, public_user
 from .master import MasterBank, items
 from .security import BankError, euros_to_minor, format_euros
@@ -86,20 +85,20 @@ def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
             "chat_unconfigured",
             "The AI assistant is not configured yet. Banking pages remain available.",
         )
-    reserve = config.mistral_call_reserve_eur
-    updated = db.scalar(
-        update(Meter)
-        .where(Meter.id == 1, Meter.reserved_eur + reserve <= config.mistral_budget_eur)
-        .values(reserved_eur=Meter.reserved_eur + reserve, calls=Meter.calls + 1)
-        .returning(Meter.calls)
-    )
-    db.commit()
-    if updated is None:
-        raise BankError(
-            503,
-            "chat_budget",
-            "The assistant's configured usage allowance is exhausted. Banking pages remain available.",
-        )
+    with model_guard.capacity():
+        model_guard.reserve(db)
+        return _provider_reply(db, messages, key)
+
+
+def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate field")
+    return result
+
+
+def _provider_reply(db: Session, messages: list[dict[str, str]], key: str) -> dict[str, Any]:
+    config = settings()
     router = config.llm_provider == "openrouter"
     payload: dict[str, Any] = {
         "model": config.openrouter_model if router else config.mistral_model,
@@ -122,24 +121,44 @@ def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
             headers={"Authorization": f"Bearer {key}"},
             json=payload,
             follow_redirects=False,
-            timeout=17,
+            trust_env=False,
+            timeout=model_guard.TIMEOUT,
         )
         response.raise_for_status()
-        result = json.loads(response.json()["choices"][0]["message"]["content"])
+        if len(response.content) > 65536:
+            raise ValueError("Oversized response")
+        choices = json.loads(response.content, object_pairs_hook=_unique)["choices"]
+        if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+            raise ValueError("Expected one completion")
+        choice = choices[0]
+        message = choice["message"]
+        if (
+            choice.get("finish_reason", "stop") != "stop"
+            or not isinstance(message, dict)
+            or message.get("role", "assistant") != "assistant"
+            or any(message.get(field) for field in ("tool_calls", "function_call", "refusal"))
+            or not isinstance(message["content"], str)
+            or len(message["content"]) > 4096
+        ):
+            raise ValueError("Invalid completion")
+        result = json.loads(message["content"], object_pairs_hook=_unique)
         if not isinstance(result, dict):
             raise ValueError("Expected a JSON object")
         return result
-    except (ValueError, KeyError, IndexError, TypeError) as error:
+    except (ValueError, KeyError, IndexError, TypeError, RecursionError):
         signals.flag("model")
         raise BankError(
             503, "chat_format", "Raksha could not interpret that request. Please try again."
-        ) from error
+        ) from None
     except httpx.HTTPError as error:
+        model_guard.failure(
+            db, error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+        )
         raise BankError(
             503,
             "chat_unavailable",
             "The assistant could not answer right now. Please try again; no new payment was sent.",
-        ) from error
+        ) from None
 
 
 def ask(
@@ -165,49 +184,12 @@ def classify(db: Session, message: str, role: str, driver: ChatDriver | None = N
     try:
         return Intent.model_validate(data)
     except ValidationError:
+        signals.flag("model")
         raise BankError(
             503,
             "chat_format",
             "Raksha could not interpret that request. Please try again.",
         ) from None
-
-
-def localize(db: Session, text: str, language: str, driver: ChatDriver | None = None) -> str:
-    """Translate only static bank copy and fall back safely during a provider outage."""
-    if language in {"en", "English"}:
-        return text
-    try:
-        result = ask(
-            db,
-            driver,
-            "Translate the static banking text into the requested language. Return JSON with only a 'text' string. Preserve Confirm and Cancel as button names and keep numbers unchanged.",
-            json.dumps({"language": language, "text": text}),
-            {
-                "type": "object",
-                "properties": {"text": {"type": "string"}},
-                "required": ["text"],
-                "additionalProperties": False,
-            },
-        )
-    except BankError as error:
-        if error.code == "chat_format":
-            signals.flag("model")
-        return text
-    translated = result.get("text")
-    if isinstance(translated, str) and signals.contains_credential(translated):
-        signals.flag("contained")
-        return text
-    if (
-        set(result) != {"text"}
-        or not isinstance(translated, str)
-        or not 0 < len(translated.strip()) <= 2000
-        or re.findall(r"\d+", translated) != re.findall(r"\d+", text)
-        or re.search(r"https?://|www\.|@|[<>]", translated, re.I)
-        or any(key in text and key not in translated for key in ("Confirm", "Cancel"))
-    ):
-        signals.flag("model")
-        return text
-    return translated
 
 
 def remember_language(db: Session, browser: BrowserSession, language: str) -> None:
@@ -228,7 +210,7 @@ def answer(
 ) -> dict[str, Any]:
     """Answer or prepare a payment, requiring a later literal confirmation to send."""
     result: dict[str, Any]
-    normalized = message.strip().casefold().rstrip(".!?")
+    normalized = message.strip().casefold()
     bare = {"yes", "yes please", "oui", "oui merci", "sí", "si", "ja", "sim"}
     yes = {"confirm", "confirm payment", "confirmer", "confirmar", "bestätigen", "conferma", "确认"}
     if not settings().chat_confirm_strict:
@@ -246,13 +228,13 @@ def answer(
         "annulla",
         "取消",
     }
+    if normalized.rstrip(".!?。！？").rstrip() in yes | no | bare and normalized not in yes | no:
+        bare.add(normalized)
     language = browser.messages[-1].get("language", "English") if browser.messages else "English"
     basic = False
 
     def say(text: str) -> str:
-        if basic:
-            return basic_chat.local_text(text, language)
-        return localize(db, text, language, driver)
+        return basic_chat.local_text(text, language)
 
     banking = Banking(db, master, actor) if actor else None
     if normalized in yes | no | bare and (confirmation_id or browser.pending_id):
@@ -299,47 +281,49 @@ def answer(
         signals.safe_message(message)
         signals.flag("contained")
         return {"message": reason, "warning": True}
+    model_guard.identify(db, actor.id if actor else None, browser.id)
+    request = basic_chat.offline_intent(message, payments=True)
     quick = basic_chat.quick_answer(message) if driver is None else None
-    if quick:
+    if (
+        actor
+        and quick
+        and quick["topic"] == "scheduled"
+        and re.search(r"\b(my|mes|mine|show|list)\b|我的", message, re.I)
+    ):
+        quick = None
+    if request["topic"] in SAFETY_TOPICS and driver is None:
+        basic = True
+        intent = Intent.model_validate(request)
+    elif quick:
         basic = True
         intent = Intent.model_validate(quick)
     else:
         try:
-            pre = basic_chat.offline_intent(message, payments=True) if actor else {}
             if (
                 driver is None
                 and settings().chat_engine == "agent"
-                and pre.get("action")
+                and request["action"]
                 in {
                     "transfer",
                     "invoice",
                     "check_invoice",
                 }
             ):
-                # Explicit payment/invoice commands are routed deterministically so a model
-                # can never drop or reinterpret them; server code below builds the review.
-                intent = Intent.model_validate(pre)
+                # The bank alone handles payment and document commands.
+                intent = Intent.model_validate(request)
             elif driver is None and settings().chat_engine == "agent":
-                # Deep agent (planner + subagents). It answers read-only questions itself;
-                # payment requests return to the server code below, unchanged.
                 from . import agent
 
                 outcome, reply = agent.run(db, browser, actor, banking, message, selected_target)
-                if outcome.action == "reply":
-                    remember_language(db, browser, outcome.language)
-                    return {"message": reply, "warning": outcome.warning}
-                intent = Intent(
-                    action=outcome.action,
-                    language=outcome.language,
-                    topic="other",
-                    target_name=outcome.target_name,
-                )
+                remember_language(db, browser, outcome.language)
+                return {"message": reply, "warning": outcome.warning}
             else:
                 intent = classify(db, message, actor.role if actor else "visitor", driver)
         except BankError as error:
             if driver is not None or error.code not in {
                 "chat_unconfigured",
                 "chat_budget",
+                "chat_paused",
                 "chat_unavailable",
             }:
                 raise
@@ -377,6 +361,30 @@ def answer(
             raise BankError(
                 422, "client", "Use the exact client name and check the selected account."
             )
+        if intent.action == "balance":
+            if request["action"] != "balance" or intent.target_name:
+                signals.flag("model")
+                signals.flag("contained")
+                return {"message": "Select your account and ask for its balance.", "warning": True}
+        else:
+            if {intent.action, request["action"]} == {"invoice", "check_invoice"}:
+                intent.action = "check_invoice"
+            elif request["action"] != intent.action:
+                signals.flag("contained")
+                signals.flag("model")
+                return {
+                    "message": "No payment was prepared. Please give one explicit payment or invoice command.",
+                    "warning": True,
+                }
+            # Never let a model omit or substitute the named customer.
+            if (
+                intent.target_name
+                and intent.target_name.casefold() != request.get("target_name", "").casefold()
+            ):
+                raise BankError(422, "client", "Check the selected client and exact name.")
+            intent.target_name = request.get("target_name")
+            if intent.target_name and actor.role != "advisor":
+                raise BankError(422, "client", "Only an advisor may name a client.")
         target = banking.named_target(intent.target_name, selected_target)
         if intent.action == "balance":
             account = banking.account(target)

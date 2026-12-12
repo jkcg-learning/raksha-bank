@@ -150,3 +150,71 @@ def test_router_session_and_guest_boundary(monkeypatch, request):
     assert post.call_args.kwargs["json"]["model"] == "mistralai/mistral-small-2603"
     assert "log in" in result.json()["message"].lower()
     assert not ledger.requests
+
+
+@pytest.mark.parametrize("status", [401, 402, 403, 429])
+def test_provider_pause_is_shared_and_operator_reset_is_explicit(provider, monkeypatch, status):
+    (_, app, _), select, post = provider
+    select()
+    monkeypatch.setenv("MISTRAL_BUDGET_EUR", "1")
+    settings.cache_clear()
+    post.return_value = httpx.Response(
+        status, request=httpx.Request("POST", "https://mock.invalid")
+    )
+    with app.state.session_factory() as db, pytest.raises(BankError, match="chat_unavailable"):
+        classify(db, "hello", "visitor")
+    post.return_value = reply('{"action":"general"}')
+    with app.state.session_factory() as db:
+        with pytest.raises(BankError) as err:
+            classify(db, "hello", "visitor")
+        assert err.value.code == "chat_paused"
+        post.assert_called_once()
+        assert db.get(Meter, 1).calls == 1
+        monkeypatch.setenv("CHAT_BREAKER_EPOCH", "1")
+        settings.cache_clear()
+        assert classify(db, "hello", "visitor").action == "general"
+        assert db.get(Meter, 1).calls == 2
+
+
+@pytest.mark.parametrize(
+    "content", ['{"action":"transfer","action":"invoice"}', " " * 4100 + '{"action":"transfer"}']
+)
+def test_ambiguous_or_oversized_classifier_output_is_rejected(provider, content):
+    (_, app, _), select, post = provider
+    select()
+    post.return_value = reply(content)
+    with app.state.session_factory() as db, pytest.raises(BankError) as err:
+        classify(db, "hello", "visitor")
+    assert err.value.code == "chat_format"
+
+
+def test_quota_is_shared_across_user_sessions_and_guest_pool(provider, monkeypatch):
+    from raksha import model_guard
+
+    (_, app, _), select, post = provider
+    select()
+    monkeypatch.setenv("MISTRAL_BUDGET_EUR", "1")
+    monkeypatch.setenv("CHAT_DAILY_CALLS", "1")
+    monkeypatch.setenv("CHAT_GUEST_POOL_CALLS", "2")
+    settings.cache_clear()
+    post.return_value = reply('{"action":"general"}')
+    for actor, session, allowed in [
+        ("client1", "s1", True),
+        ("client1", "s2", False),
+        (None, "s3", True),
+        (None, "s3", False),
+        (None, "s4", True),
+        (None, "s5", False),
+        ("client2", "s6", True),
+    ]:
+        with app.state.session_factory() as db:
+            model_guard.identify(db, actor, session)
+            if allowed:
+                classify(db, "hello", "visitor")
+            else:
+                with pytest.raises(BankError) as err:
+                    classify(db, "hello", "visitor")
+                assert err.value.code == "chat_budget"
+    assert post.call_count == 4
+    with app.state.session_factory() as db:
+        assert db.get(Meter, 1).calls == 4

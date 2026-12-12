@@ -54,11 +54,17 @@ The [chat and protection guide](../../docs/CHAT_SECURITY.md) covers working-tree
 
 - **#21 and #22, partial.** The observer and protective logic consume the same five-minute window. The dashboard adds review, risk and session-pause signals. The API checks stale drafts on a timer and enforces scoped pauses for repeated validated violations. In-memory activity resets on restart. A durable audit store, live flag management and deployment testing remain open.
 - **#23.** The strict defaults require a selected advisor client, verify any named target against the request and reject ambiguous assent. The typed Confirm and No paths remain available. Client-supplied names cannot choose another account.
-- **#24, Railway availability.** A missing model credential disabled chat and returned 503 even for signup guidance. Basic banking help covers common questions and explicit review requests without provider access. A provider failure never prepares a draft. The no-model browser suite covers all 16 synthetic journeys. Provider circuit breaking and per-user budget controls remain open.
-- **#24 and #26, partial.** The Codex demo bounds concurrent inference and runs separately from Mistral. Duplicate, balance-share and urgency warnings are advisory. Fair-use budgets, payment caps and further step-up rules remain outside this change.
+- **#24, Railway availability.** A missing model credential disabled chat and returned 503 even for signup guidance. Basic banking help covers common questions and explicit review requests without provider access. A provider failure never prepares a draft. The no-model browser suite covers all 16 synthetic journeys. See the shared controls below for provider pauses and daily limits.
+- **#24 and #26, partial.** The Codex demo bounds concurrent inference and runs separately from Mistral. Duplicate, balance-share and urgency warnings are advisory. Payment caps and further step-up rules remain outside this change.
 - **#30 and #31, partial.** Invoice drafts include server-selected document metadata. The bank masks supported payment and contact patterns before classification and rejects model-supplied payment fields. Offline tests cover invalid model responses, unsafe requests, review-only checks, embedded document instructions and translation fallback. Free text can still contain personal information. Use synthetic data with the local demo.
 
 - **#48, local PDF preview.** Authorized users can preview invoice text before saving. Poppler and Tesseract run with resource limits and a minimal environment. This is process isolation only, without a separate container per file. Embedded text can differ from the visible page and OCR may misread digits. Compare the original with both the preview and payment review. No PDF bytes are sent to the ledger or language model.
+
+## Agent and API controls, issues #24, #30 and #31
+
+- The hosted planner can request one matching read or bank help. Payment and invoice commands run in bank code. An independent check also covers classifier suggestions. The browser receives bank-rendered results. Account figures, transaction rows and invoice records stay out of tool results. Unrecognized private information in free text remains a risk.
+- Database-backed daily allowances and credential-specific pauses share the existing model meter. Worker capacity, a manual inference pause and basic help limit provider disruption. The local meter estimates cost. A real provider cap and operator billing checks remain necessary.
+- The same continuous sweep checks pending web and chat reviews against current local actor and client roles. A model alert alone cannot pause customer payments. Verify coverage and limitations in the [verification record](../../docs/VERIFICATION.md#chat-defense-checks).
 
 ## 1. Scope, date, method, limits
 

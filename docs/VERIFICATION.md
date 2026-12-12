@@ -2,6 +2,10 @@
 
 Recorded 12 December 2026. A passing build is not a complete organizer acceptance pass.
 
+## Chat defense checks
+
+Run `make check` with the PDF and OCR dependencies installed. The agent suite runs the planner and specialists against scripted messages and a synthetic OpenRouter transport using the real SDK. It checks the advertised tools, read privacy, false balance claims, duplicate calls, billing holds and the operator pause. Classifier tests cover malformed replies, shared quotas and cooldowns. Basic banking tests cover ambiguous confirmation, unauthorized invoice requests and revocation of pending reviews. These checks use a synthetic ledger and SQLite. They do not measure production concurrency or consume paid model calls.
+
 ## Cloud monitoring regression checks
 
 The monitor browser check exercises local and cloud switching, two reporting workers, loss of telemetry and the public-only view. The isolated HTTPS test uses synthetic workers. Live private telemetry still needs the [deployment handoff](../monitor/CLOUD.md#activation-handoff).
