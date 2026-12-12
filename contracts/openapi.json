@@ -340,6 +340,22 @@
               "type": "string",
               "title": "Confirmation Id"
             }
+          },
+          {
+            "name": "target_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Id"
+            }
           }
         ],
         "responses": {
@@ -366,6 +382,29 @@
         }
       }
     },
+    "/api/advisor/reset": {
+      "post": {
+        "summary": "Reset Advisor",
+        "description": "Clear pending approvals and conversation state before switching clients.",
+        "operationId": "reset_advisor_api_advisor_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object",
+                  "title": "Response Reset Advisor Api Advisor Reset Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/transfers/{confirmation_id}/cancel": {
       "post": {
         "summary": "Cancel",
@@ -379,6 +418,22 @@
             "schema": {
               "type": "string",
               "title": "Confirmation Id"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Id"
             }
           }
         ],
@@ -1113,6 +1168,18 @@
               }
             ],
             "title": "Target Id"
+          },
+          "confirmation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Id"
           }
         },
         "additionalProperties": false,

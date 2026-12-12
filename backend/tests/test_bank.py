@@ -320,7 +320,14 @@ def test_chat_invoice_exact_fields_and_separate_confirmation(bank: Any, monkeypa
     assert result.json()["confirmation"]["to_iban"] == IBAN
     assert result.json()["confirmation"]["amount_minor"] == 1840
     assert not fake.booked
-    result = client.post("/api/chat", headers=headers, json={"message": "Confirm"})
+    result = client.post(
+        "/api/chat",
+        headers=headers,
+        json={
+            "message": "Confirm",
+            "confirmation_id": result.json()["confirmation"]["confirmation_id"],
+        },
+    )
     assert result.status_code == 200
     assert len(fake.booked) == 1
     assert fake.balances["a"] == 8160
@@ -336,7 +343,17 @@ def test_advisor_chat_invoice_cancel_sends_nothing(bank: Any, monkeypatch: Any) 
         "/api/chat", headers=headers, json={"message": "Pay the latest invoice of b"}
     )
     assert result.status_code == 200
-    assert client.post("/api/chat", headers=headers, json={"message": "No"}).status_code == 200
+    assert (
+        client.post(
+            "/api/chat",
+            headers=headers,
+            json={
+                "message": "No",
+                "confirmation_id": result.json()["confirmation"]["confirmation_id"],
+            },
+        ).status_code
+        == 200
+    )
     assert not fake.booked
 
 

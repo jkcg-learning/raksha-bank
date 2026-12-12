@@ -20,7 +20,7 @@ Open **http://localhost:8080**. The owner's existing hot-reload preview is **htt
 - Real FastAPI/master-bank adapter, verified uppercase role/status/category handling, server-side role and account/document/schedule guards, encrypted user tokens, Argon2id passwords, opaque sessions, and CSRF/origin checks.
 - Durable, session-bound, expiring payment drafts with stable idempotency; shared UI/chat banking logic; deterministic invoice value extraction; Mistral intent/localization adapter with bounded calls and a EUR 10 allowance.
 - Separate local web/API/PostgreSQL services, non-root container images, lockfiles, TypeScript/OpenAPI contracts, application CI, and a complete `make check` entrypoint.
-- `make check` passed: Python lint/format/types, 21 backend/security tests, frontend lint/types, 2 retry/CSRF client tests, frontend production build, documentation links, whitespace, and secret checks.
+- `make check` passed: Python lint/format/types, 40 combined backend/security tests, frontend lint/types, 2 retry/CSRF client tests, frontend production build, documentation links, whitespace, and secret checks.
 - Chrome smoke passed for landing, original client login/account, banking tabs, chat panel, logout, and mobile layout. Container builds passed.
 - Live dedicated synthetic-user smoke passed signup/login, profile edits, exact text upload/readback, schedule creation/cancellation, transfer review/cancellation, and admin category/limit/status changes. No money-moving confirmation was performed.
 

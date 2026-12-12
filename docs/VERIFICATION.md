@@ -5,7 +5,7 @@ Recorded 12 December 2026. A passing build is not a complete organizer acceptanc
 ## Passed locally
 
 - Python lint/format and static typing.
-- Twenty-one deterministic API/security tests: role boundaries, fresh identity checks, cross-account denial, document ownership, CSRF/origin denial, wrong password handling, exact cents/mod-97, encrypted signup token storage, unchanged reference IBAN forwarding, invoice parsing, separate confirmation, expiry, replacement/cancellation, advisor invoice cancellation, and idempotent replay.
+- Forty combined deterministic API/security tests: role boundaries, fresh identity checks, cross-account denial, document ownership, CSRF/origin denial, wrong password handling, exact cents/mod-97, encrypted signup token storage, unchanged reference IBAN forwarding, invoice parsing, separate confirmation, expiry, replacement/cancellation, advisor invoice cancellation, and idempotent replay.
 - Two frontend-client tests for CSRF/exact inputs and retry-key reuse after a network interruption.
 - Frontend TypeScript, lint, and production build; API/web container builds.
 - Local Chrome smoke: public landing, original client login, live account, transaction/document/profile/scheduled tabs, chat panel, logout, and mobile overflow check.
