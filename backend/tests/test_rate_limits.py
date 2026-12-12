@@ -276,6 +276,48 @@ def test_sweep_purges_expired_sessions_and_login_delays(bank: Any) -> None:
         assert db.get(LoginFailure, "stale") is None
 
 
+def test_many_new_users_sign_up_from_the_same_ip(bank: Any, monkeypatch: Any) -> None:
+    """New users behind one shared NAT address (the venue) can all sign up.
+
+    Each real new user arrives in their own browser session but from the same public
+    IP. The generous per-IP ceiling lets them all through, while the per-session and
+    global caps still bound abuse. Every account is created in the master bank with a
+    balance of 0, as the spec requires (check #13).
+    """
+    client, _, fake = bank
+    monkeypatch.setattr(settings(), "trusted_proxy_hops", 1)
+    shared_ip = "198.51.100.42"  # one NAT address for everyone at the venue
+
+    created = []
+    for index in range(10):  # well above the old per-IP limit of 5
+        client.cookies.clear()  # a different person = a fresh browser session
+        headers = {**guest(client), "X-Forwarded-For": shared_ip}
+        result = client.post(
+            "/api/signup",
+            headers={**headers, "Idempotency-Key": f"newuser-{index}"},
+            json={
+                "username": f"newuser{index}",
+                "password": "test-password",
+                "display_name": f"New User {index}",
+                "address": "1 Rue de Test",
+                "phone": "+33100000000",
+                "reference_iban": test_bank.IBAN,  # a valid reference IBAN, sent as typed
+            },
+        )
+        assert result.status_code == 200, result.text
+        assert "token" not in result.text  # the master-bank token never reaches the browser
+        created.append(f"newuser{index}")
+
+    # All ten reached the master bank and each starts at 0 EUR.
+    signups = sum(path == "/v1/signup" for _, path, _ in fake.requests)
+    assert signups == 10
+    assert all(fake.balances["new-" + name] == 0 for name in created)
+
+    # Each new user can log in immediately after signing up.
+    client.cookies.clear()
+    assert login(client, "newuser0")
+
+
 def test_pdf_preview_is_limited_per_account(bank: Any, monkeypatch: Any) -> None:
     # P2-06: one preview slot per process; an account gets 3 per minute.
     from unittest.mock import patch

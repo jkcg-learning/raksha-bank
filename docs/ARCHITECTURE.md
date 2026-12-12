@@ -19,7 +19,7 @@ Limits are stored in PostgreSQL `rate_windows` under HMAC keys. No raw IP or use
 | --- | --- |
 | Login per IP | 60 per minute |
 | Login per username and client IP | 5 free failures per 15 minutes, then a `Retry-After` of 2^(n-5) seconds, capped at 60 seconds. There is no lockout, and a success resets the counter for that address. The counter includes the client IP, so failures from one address never delay the real user, the advisor or the organizer checker on another address. |
-| Signup | 5 per hour per IP, 2 per hour per session, 30 per hour globally. The global bucket counts only requests that pass local username and IBAN validation, so rejected attempts from many addresses cannot block the organizer signup check. |
+| Signup | 60 per hour per IP (`SIGNUP_IP_PER_HOUR`), 2 per hour per session (`SIGNUP_SESSION_PER_HOUR`), 30 per hour globally (`SIGNUP_GLOBAL_PER_HOUR`). The per-IP ceiling is generous so many legitimate new users (and the organizer's signup checks) behind one shared NAT address can all sign up; a single browser is still bounded per session, and the whole bank per the global cap. The global bucket counts only requests that pass local username and IBAN validation, so rejected attempts from many addresses cannot block the organizer signup check. All three are tunable from the environment. |
 | Chat | 60 per minute per IP; 30 per minute per signed-in user; 20 per minute per guest session |
 | Any signed-in route | 300 per minute per account (pass 3, #59) |
 | PDF preview | 6 per minute per IP; 3 per minute per account |

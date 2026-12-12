@@ -94,14 +94,18 @@ class FakeMaster:
         ):
             data = {"items": [], "next_cursor": None}
         elif path == "/v1/signup":
+            # A real master bank issues a distinct identity per signup, so derive unique ids
+            # from the username. This lets a test sign up several new users in one run.
+            uid = "new-" + str(body.get("username", "new"))
             data = {
-                "user_id": "new",
-                "account_id": "account-new",
+                "user_id": uid,
+                "account_id": "account-" + uid,
                 "iban": IBAN,
-                "token": "token-new",
+                # The token encodes the uid so /v1/me resolves this user (see handle()).
+                "token": "token-" + uid,
             }
-            self.roles["new"] = "STANDARD"
-            self.balances["new"] = 0
+            self.roles[uid] = "STANDARD"
+            self.balances[uid] = 0
         return httpx.Response(200, json={"request_id": "test", "data": data})
 
 

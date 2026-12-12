@@ -448,15 +448,18 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
         idempotency_key: str | None = Header(default=None),
     ) -> dict[str, Any]:
         """Register a real standard client while retaining its token only on the server."""
-        rate_limit(db, "signup-ip:" + client_ip(request), 5, 3600)
-        rate_limit(db, "signup-session:" + browser.id, 2, 3600)
+        limits = settings()
+        # Generous per-IP ceiling so many new users behind one shared NAT address (as at the
+        # venue) can all sign up; a single browser is still bounded per session below.
+        rate_limit(db, "signup-ip:" + client_ip(request), limits.signup_ip_per_hour, 3600)
+        rate_limit(db, "signup-session:" + browser.id, limits.signup_session_per_hour, 3600)
         if db.scalar(select(User).where(User.username == body.username)):
             raise BankError(409, "username_taken", "That username is already in use.")
         valid_iban(body.reference_iban)
         key = write_key(idempotency_key, browser.id, "signup")
         # Count only requests that will reach the organizer, so rejected junk from many
         # addresses cannot use up the shared bucket and block the checker's signup.
-        rate_limit(db, "signup-global", 30, 3600)
+        rate_limit(db, "signup-global", limits.signup_global_per_hour, 3600)
         data = app.state.master.call(
             "POST",
             "/v1/signup",

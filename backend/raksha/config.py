@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     # than really exist, or clients can spoof their address.
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
     rate_limits_enabled: bool = True
+    # Signup limits. The per-IP ceiling is generous because the venue puts many
+    # legitimate users (and the organizer's signup checks) behind one NAT address, so a
+    # tight per-IP cap would block real new users. A single browser is still bounded by
+    # the per-session cap, and the whole bank by the global cap, which protect the shared
+    # master-bank signup path against spam. All three are tunable from the environment.
+    signup_ip_per_hour: int = Field(default=60, ge=1, le=10000)
+    signup_session_per_hour: int = Field(default=2, ge=1, le=1000)
+    signup_global_per_hour: int = Field(default=30, ge=1, le=10000)
 
     def cipher(self) -> Fernet:
         """Build the authenticated cipher, failing immediately for an invalid key."""
