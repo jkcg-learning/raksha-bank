@@ -167,3 +167,78 @@ def test_limits_can_be_disabled(bank: Any, monkeypatch: Any) -> None:
     headers = guest(client)
     for _ in range(10):
         assert fail_login(client, headers).status_code == 401
+
+
+def test_attacker_cannot_hold_a_known_user_in_login_delay(bank: Any, monkeypatch: Any) -> None:
+    """Pass 2 (#52): failures from one address must not delay the real user elsewhere."""
+    client, app, _ = bank
+    monkeypatch.setattr(settings(), "trusted_proxy_hops", 1)
+    attacker = {**guest(client), "X-Forwarded-For": "203.0.113.66"}
+    for _ in range(5):
+        assert fail_login(client, attacker).status_code == 401
+    with app.state.session_factory() as db:
+        row = db.scalars(select(LoginFailure)).one()
+        row.failures, row.last_failure = 40, time.time()  # a long-running guessing attack
+        db.commit()
+    blocked = fail_login(client, attacker)
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) <= 60
+
+    # The legitimate user on another address signs in at once with the right password.
+    data = client.get("/api/session").json()
+    owner = {
+        "Origin": ORIGIN,
+        "X-CSRF-Token": data["csrf_token"],
+        "X-Forwarded-For": "198.51.100.7",
+    }
+    result = client.post(
+        "/api/login", headers=owner, json={"username": "a", "password": "test-password"}
+    )
+    assert result.status_code == 200
+
+    # The attacker's delay survives the owner's success, and a correct guess still waits.
+    attacker = {**guest(client), "X-Forwarded-For": "203.0.113.66"}  # shared cookie jar
+    still = client.post(
+        "/api/login", headers=attacker, json={"username": "a", "password": "test-password"}
+    )
+    assert still.status_code == 429
+
+
+def test_rejected_signups_cannot_exhaust_the_global_bucket(bank: Any, monkeypatch: Any) -> None:
+    """Pass 2 (#52): invalid signups from many addresses must not block a real signup."""
+    client, _, fake = bank
+    monkeypatch.setattr(settings(), "trusted_proxy_hops", 1)
+    form = {
+        "password": "test-password",
+        "display_name": "Junk",
+        "address": "1 Rue de Test",
+        "phone": "+33100000000",
+        "reference_iban": "NOT-AN-IBAN",
+    }
+    for index in range(35):  # one fresh session per address, below the per-IP limit
+        client.cookies.clear()
+        headers = {**guest(client), "X-Forwarded-For": f"203.0.113.{index}"}
+        result = client.post(
+            "/api/signup",
+            headers={**headers, "Idempotency-Key": f"junk-{index}"},
+            json={**form, "username": f"junk{index}"},
+        )
+        assert result.status_code == 422
+    client.cookies.clear()
+    headers = {**guest(client), "X-Forwarded-For": "198.51.100.7"}
+    result = client.post(
+        "/api/signup",
+        headers={**headers, "Idempotency-Key": "checker"},
+        json={**form, "username": "new", "reference_iban": test_bank.IBAN},
+    )
+    assert result.status_code == 200
+    assert sum(path == "/v1/signup" for _, path, _ in fake.requests) == 1
+
+
+def test_malformed_content_length_is_refused_not_crashed(bank: Any) -> None:
+    """Pass 2 (#52): a non-numeric Content-Length returns 413 instead of a 500."""
+    client, _, _ = bank
+    headers = {**guest(client), "Content-Length": "abc", "Content-Type": "application/json"}
+    result = client.post("/api/logout", headers=headers, content=b"{}")
+    assert result.status_code == 413
+    assert login(client, "a")

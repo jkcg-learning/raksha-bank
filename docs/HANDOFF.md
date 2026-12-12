@@ -48,7 +48,7 @@ The current deployment plan uses Nginx. Build contexts exclude local agent workt
 - Real FastAPI/master-bank adapter, verified uppercase role/status/category handling, server-side role and account/document/schedule guards, encrypted user tokens, Argon2id passwords, opaque sessions, and CSRF/origin checks.
 - Durable, session-bound, expiring payment drafts with stable idempotency; shared UI/chat banking logic; deterministic invoice value extraction; Mistral intent/localization adapter with bounded calls and a EUR 10 allowance.
 - Agentic chatbot: a deepagents planner with helpdesk, banking and invoice subagents on LangGraph (#52). See [ARCHITECTURE.md](ARCHITECTURE.md#agentic-chatbot-52).
-- Per-identity rate limits behind real client IPs, and a progressive per-username login delay with no lockout (S1, #20; see [ARCHITECTURE.md](ARCHITECTURE.md#rate-limits-and-client-identity-s1-20)).
+- Per-identity rate limits behind real client IPs, and a progressive per-username-and-IP login delay with no lockout (S1, #20; pass 2, #52; see [ARCHITECTURE.md](ARCHITECTURE.md#rate-limits-and-client-identity-s1-20)).
 - Separate local web/API/PostgreSQL services, non-root container images, lockfiles, TypeScript/OpenAPI contracts, application CI, and a complete `make check` entrypoint.
 - `make check` passed: Python lint/format/types, 40 combined backend/security tests, frontend lint/types, 2 retry/CSRF client tests, frontend production build, documentation links, whitespace, and secret checks.
 - Chrome smoke passed for landing, original client login/account, banking tabs, chat panel, logout, and mobile layout. Container builds passed.

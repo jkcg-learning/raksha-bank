@@ -30,7 +30,7 @@ Settings live on the Railway services, never in Git:
   `.railway/railway.ts` marks them `preserve()`, so applying the config never overwrites them. Changing `TOKEN_ENCRYPTION_KEY` makes every stored user token unreadable.
 - `TRUSTED_PROXY_HOPS=3`. Verified from nginx logs: Railway delivers `X-Forwarded-For: <client>, <edge-ip>`, where the edge IP changes per request, and nginx appends its own peer. With 2, every request looked like a new client and per-IP limits never triggered. After any proxy change, re-verify with a burst of 70 parallel guest chat requests. Some must return 429, including when `X-Forwarded-For` is spoofed.
 - nginx resolves the API over IPv4 only (`ipv6=off`). The private DNS also returns AAAA records, and connections to them were refused.
-- All venue participants may share one public IP. Per-IP limits (login 60, chat 60 per minute) apply to everyone behind that address. If legitimate users or organizer checks hit 429, raise or disable the IP buckets first; the per-user, per-session and per-username buckets stay precise.
+- All venue participants may share one public IP. Per-IP limits (login 60, chat 60 per minute) apply to everyone behind that address. If legitimate users or organizer checks hit 429, raise or disable the IP buckets first; the per-user, per-session and per-username-and-IP buckets stay precise. Behind one shared venue address, repeated wrong passwords for a username still delay that username for everyone at the venue; the organizer checker on its own address is unaffected.
 
 ### Current state (2026-12-12, 12:20)
 
