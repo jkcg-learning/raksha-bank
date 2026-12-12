@@ -305,7 +305,21 @@ def answer(
         intent = Intent.model_validate(quick)
     else:
         try:
-            if driver is None and settings().chat_engine == "agent":
+            pre = basic_chat.offline_intent(message, payments=True) if actor else {}
+            if (
+                driver is None
+                and settings().chat_engine == "agent"
+                and pre.get("action")
+                in {
+                    "transfer",
+                    "invoice",
+                    "check_invoice",
+                }
+            ):
+                # Explicit payment/invoice commands are routed deterministically so a model
+                # can never drop or reinterpret them; server code below builds the review.
+                intent = Intent.model_validate(pre)
+            elif driver is None and settings().chat_engine == "agent":
                 # Deep agent (planner + subagents). It answers read-only questions itself;
                 # payment requests return to the server code below, unchanged.
                 from . import agent
