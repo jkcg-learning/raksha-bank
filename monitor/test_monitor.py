@@ -184,7 +184,9 @@ def test_telemetry_filters_and_budget(tmp_path):
         "errors": 1,
         "p95": 45,
     }
-    assert len(data["warnings"]) == 2
+    assert len(data["warnings"]) == 3
+    assert any("Security signals unavailable" in w for w in data["warnings"])
+    assert all(row["state"] == "unmeasured" for row in data["security"])
     raw = json.loads(path.read_text())
     path.write_text(json.dumps({**raw, "at": 0}))
     assert read_summary(path) is None

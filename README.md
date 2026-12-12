@@ -38,6 +38,7 @@ For live frontend editing, use the [host development commands](docs/LOCAL.md). T
 - Admin listing/creation, category/limit/status changes and account closure, with no money movement.
 - Mistral intent interpretation, authoritative balance lookup, transfer proposals, and invoice parsing. A separate confirmation is required to send a payment; model output never authorizes one.
 - CSRF/origin enforcement, opaque sessions, Argon2id password hashes, encrypted tokens, scoped document access, and durable transfer idempotency.
+- A private [security operations dashboard](monitor/README.md) with expandable checks, optional local request metrics, sanitized logs and trace timelines. Its scripted demo needs no game credentials.
 
 ## Commands
 

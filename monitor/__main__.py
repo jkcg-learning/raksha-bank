@@ -18,11 +18,14 @@ from .probes import origin
 @contextmanager
 def simulation():
     """Exercise the real app and the isolated browser QA ledger with scripted decisions."""
+    from raksha import signals
+
     from e2e import sandbox
 
     bank = sandbox.create_app
     baseline = sandbox.model_reply
 
+    @signals.timed("model")
     def reply(db, messages):
         question = messages[-1]["content"]
         if "Translate" in messages[0]["content"]:

@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .observe import read_summary
 from .probes import CASES, HEALTH, HINTS, HOME, probe
+from .security import detections
 
 STATIC = Path(__file__).parent / "static"
 CHAT_INTERVAL = 300
@@ -31,6 +32,7 @@ class Agent:
         self.events = deque(maxlen=20)
         self.samples = {key: deque(maxlen=30) for key in (HOME, HEALTH, *CASES)}
         self.stopped = None
+        self.active = set()
 
     def record(self, key, result):
         history = self.samples[key]
@@ -85,6 +87,12 @@ class Agent:
             await self.chat()
             if self.completed < self.rounds and not self.stopped:
                 await asyncio.sleep(CHAT_INTERVAL)
+
+    async def watch_security(self):
+        # Record transitions while the browser is closed, including short-lived alerts.
+        while self.report:
+            self.snapshot()
+            await asyncio.sleep(5)
 
     def snapshot(self):
         now = int(time.time())
@@ -144,7 +152,42 @@ class Agent:
                 warnings.append(
                     "Model reservations reached 80% of the configured allowance."
                 )
+        checks = detections(telemetry)
+        if telemetry and telemetry.get("security") is None:
+            warnings.append(
+                "Security signals unavailable. Verify the observer version and restart it."
+            )
+        if telemetry and telemetry.get("security"):
+            if telemetry["security"]["capped"]:
+                warnings.append(
+                    "High traffic. Security totals cover only the last 5,000 requests."
+                )
+            for check in checks:
+                key = check["id"]
+                if check["state"] in ("failed", "warning"):
+                    warnings.append(check["name"])
+                    if key not in self.active:
+                        self.active.add(key)
+                        self.events.appendleft(
+                            {
+                                "name": check["name"],
+                                "at": now,
+                                "reason": "security",
+                                "hint": check["action"],
+                            }
+                        )
+                elif key in self.active and check["state"] == "ok":
+                    self.active.remove(key)
+                    self.events.appendleft(
+                        {
+                            "name": check["name"],
+                            "at": now,
+                            "reason": None,
+                            "hint": "Below threshold in the current window. Verify resolution privately.",
+                        }
+                    )
         return {
+            "security": checks,
             "at": now,
             "demo": self.demo,
             "interval": self.interval,
@@ -167,6 +210,7 @@ def dashboard(agent):
         tasks = [
             asyncio.create_task(agent.watch_services()),
             asyncio.create_task(agent.watch_chat()),
+            asyncio.create_task(agent.watch_security()),
         ]
         try:
             yield

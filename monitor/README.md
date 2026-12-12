@@ -1,4 +1,4 @@
-# Raksha operations monitor
+# Raksha security operations dashboard
 
 The agent checks one Raksha application, evaluates guest chat on request and records latency, failures and recoveries. It uses deterministic checks. It has no model client, provider key, transfer tool, auto-remediation or outbound alert channel.
 
@@ -33,7 +33,7 @@ Use the origin of your own authorized bank. Remote targets require HTTPS. The mo
 
 Each question starts in a fresh guest session. The monitor checks English, French and Chinese registration guidance for expected language and reference IBAN terms. It also checks that a guest asking for a personal balance is asked to authenticate. Unexpected financial data, authentication problems, throttling, missing configuration, timeouts and provider errors halt further chat probes for the process. Resolve the cause and restart to resume. Content mismatches are reported individually. Keyword checks can miss paraphrases or other factual errors. They cannot establish general model safety or fluency.
 
-## Optional application metrics
+## Enable local security signals and observability
 
 For a single local API worker, the observer factory can replace the normal Uvicorn factory in the [local development setup](../docs/LOCAL.md). Use the existing application configuration. The monitor needs no copy of it. Keep the web server pointed at this worker and run the second command in another shell.
 
@@ -42,9 +42,34 @@ PYTHONPATH=backend .venv/bin/python -m uvicorn monitor.observe:create_app --fact
 .venv/bin/python -m monitor --target http://127.0.0.1:5173 --telemetry
 ```
 
-The optional observer publishes a local aggregate every five seconds to `private/monitor-summary.json`. Only enable it for the same local bank. The file is not synchronized between hosts or containers. Multiple workers would overwrite each other. A missing, malformed or older-than-20-second snapshot is flagged as unavailable. Login, chat and web confirmation statistics cover five minutes, up to 2,000 responses per operation. Counts include the monitor's own guest requests. A 2xx response measures HTTP success and cannot prove that a transfer was booked. See [browser QA](../e2e/README.md) for ledger assertions.
+The observer replaces `private/monitor-summary.json` every five seconds. The API and monitor must share the same local filesystem and target. Multiple workers would overwrite one another. Only use this setup on a trusted host. A missing, malformed or older-than-20-second snapshot shows **No data**. **Idle** means the observer has reported an empty window. Public probes alone cannot see application events.
 
-The observer uses a route allowlist and status codes. It does not collect identifiers, cookies, account data, messages, replies or raw error bodies. It adds no public metrics endpoint. The bank's own session storage and provider retention policies still apply.
+### Investigate a signal
+
+1. Select a row under **Security signals**, or focus it and press Enter. Each row explains what is counted, potential benign causes and the next check. Help stays open across automatic updates.
+2. Select **See matching logs**. The filter uses the signal on the original request. One request can have multiple labels. A match can leave the log sample while it still contributes to a counter.
+3. Select a log row to open **Traces**. Match the time, operation, status and first failed stage. A rejected request can end before any internal stage starts.
+4. Compare with **Metrics** and **Alerts & recovery**. Verify suspicious changes privately against the authorized source. A count falling below its threshold does not establish that an incident was resolved.
+
+| Five-minute signal group | When to review |
+| --- | --- |
+| Access | Five 401/403 responses, three login 401s, any origin or CSRF refusal, identity or admin denial, or missing document or schedule membership |
+| Request patterns | Five unmatched routes or disallowed methods, five invalid requests, any 429 or server failure |
+| Administration | Any successful admin creation or update, including limits, category, status and closure |
+| Chat and content | Suspected instruction manipulation in chat or invoice text, invalid model output or a recognized credential risk |
+| Payments | A review conflict, three new completed transfers, an unexplained balance drop or an unconfirmed outcome |
+| Automatic safeguards | Informational count of requests with credential masking, translation fallback for suspected secrets, sensitive-field removal or a held payment |
+
+These are worker-wide triage thresholds. Users share the same counters. They cannot establish intent, distinguish one user from many, or detect all penetration attempts. The observer has no visibility into host processes, network traffic outside the API worker, proxy rejections or provider internals. It does not suspend accounts, reverse funds or deploy fixes.
+
+### What the dashboard retains
+
+- **Metrics** cover the latest 5,000 observed API requests and HTTP errors within five minutes. The dashboard shows volume, 5xx percentage, p95 time to response headers and the number of flagged checks. Login, chat and web confirmation HTTP totals have separate limits of 2,000 per operation. Counts include the monitor's own guest requests. A 2xx response alone cannot establish that a payment was booked. See [browser QA](../e2e/README.md) for ledger assertions.
+- **Logs** retain the latest 40 requests in that window. Each entry contains a timestamp, operation category, HTTP status, elapsed milliseconds, fixed labels and a random trace reference. There are no raw URLs, IP addresses, cookies, account identifiers, credentials, messages, documents or response bodies in this export.
+- **Traces** show up to 12 completed identity, bank, model and payment stages per request. Bars include start offsets and durations. Nested stages can overlap. A red bar marks an exception or rejected request. The browser shows a short trace reference and keeps the selected request while it remains available.
+- **Local processing** checks bounded text for selected English, French and Chinese phrases and masks recognized credential formats in chat before classification. These heuristics have both false positives and blind spots. The observer compares integer balances in memory for up to 512 accounts over five minutes, using process-specific keyed digests. It deducts locally observed completed transfers and discards overlapping baselines. Scheduled and external payments can explain a difference. Neither balance values nor account digests enter the snapshot.
+
+The latest non-demo snapshot may remain on disk after shutdown. Keep the ignored directory private. A restart resets the in-memory windows. No public bank endpoint is added. Normal bank storage and provider retention policies still apply.
 
 ## Switching providers
 
@@ -60,7 +85,7 @@ Keep the bank's browser contract stable. The probes only use the normal public a
 | Guest check fails | Check the displayed reason and the application's language or authorization handling privately. Investigate possible disclosures through [private reporting](../SECURITY.md). |
 | Server errors or budget warning | Check the aggregate traffic, local meter and provider billing. The allowance warning starts at 80%. |
 
-The dashboard refreshes every three seconds. It keeps the latest 20 probe transitions in memory. An old result is marked stale. Restarting clears history. No notifications are sent to teammates.
+The dashboard refreshes every three seconds. It keeps the latest 20 probe and security transitions in memory, even with the browser closed. An old probe result is marked stale. Restarting clears history. No notifications are sent to teammates.
 
 ## Verify the monitor
 

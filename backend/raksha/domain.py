@@ -8,6 +8,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import signals
 from .db import BrowserSession, Confirmation, User
 from .master import MasterBank, items, unavailable
 from .security import BankError, euros_to_minor, unseal, valid_iban
@@ -34,6 +35,9 @@ def clean(data: Any) -> Any:
         "access_token",
     }
     if isinstance(data, dict):
+        if any(key.lower() in blocked for key in data):
+            signals.flag("credential")
+            signals.flag("contained")
         return {
             key: value.lower()
             if key in {"category", "status", "frequency"} and isinstance(value, str)
@@ -103,6 +107,7 @@ class Banking:
             account.get(field, target.id) != target.id for field in ("owner_id", "user_id")
         ):
             raise unavailable("GET")
+        signals.observe_balance(account_id, account.get("balance_minor"))
         return {**account, "account_id": account_id}
 
     def profile(self, target: User) -> dict[str, Any]:
@@ -199,6 +204,7 @@ class Banking:
             raise unavailable("POST")
         return draft
 
+    @signals.timed("payment")
     def confirm(self, browser: BrowserSession, draft: Confirmation) -> dict[str, Any]:
         """Execute a locked, reviewed draft once with a durable idempotency key."""
         if draft.state == "complete":
@@ -235,11 +241,15 @@ class Banking:
                 draft.state = "unknown"
                 browser.pending_id = None
                 self.db.commit()
+                signals.flag("uncertain")
+                signals.flag("contained")
             raise
         draft.state = "complete"
         draft.result = result
         browser.pending_id = None
+        amount = draft.payload["payment"]["amount_minor"]
         self.db.commit()
+        signals.booked(amount)
         return result
 
 

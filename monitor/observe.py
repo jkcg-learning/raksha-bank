@@ -1,4 +1,4 @@
-"""Optional single-worker ASGI observer. No request or response body is inspected."""
+"""Optional single-worker ASGI observer. Only allowlisted signals leave the application."""
 
 import asyncio
 import math
@@ -10,6 +10,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from .security import Security, Window
 
 REPORT = Path(__file__).resolve().parents[1] / "private" / "monitor-summary.json"
 PUBLISH_INTERVAL = 5
@@ -43,11 +45,12 @@ class Summary(BaseModel):
     chat: Traffic
     web_confirm: Traffic
     usage: Usage | None
+    security: Security | None = None
 
 
 def read_summary(path):
     try:
-        if path.is_symlink() or path.stat().st_size > 8192:
+        if path.is_symlink() or path.stat().st_size > 96 * 1024:
             return None
         value = Summary.model_validate_json(path.read_bytes())
         if 0 <= time.time() - value.at <= 20:
@@ -98,12 +101,17 @@ def meter(app):
 
 def attach(app, path=REPORT, usage_source=meter):
     """Add bounded aggregates and write them off the request path."""
+    from raksha.signals import Signals, current
+
+    security = Window()
+    security_available = True
     traffic = {name: deque(maxlen=2000) for name in ROUTES.values()}
     original = app.router.lifespan_context
 
     async def report():
         while True:
             snapshot = {name: aggregate(rows) for name, rows in traffic.items()}
+            snapshot["security"] = security.snapshot() if security_available else None
             try:
                 usage = await asyncio.to_thread(usage_source, app)
             except Exception:  # noqa: BLE001 - never expose raw provider or database errors
@@ -127,18 +135,27 @@ def attach(app, path=REPORT, usage_source=meter):
 
     @app.middleware("http")
     async def record(request, call_next):
-        start = time.monotonic()
+        nonlocal security_available
+        signals = Signals()
+        token = current.set(signals)
         status = 500
         try:
             response = await call_next(request)
             status = response.status_code
             return response
         finally:
+            current.reset(token)
             route = getattr(request.scope.get("route"), "path", "")
+            # Never let an instrumentation fault change a banking response.
+            if route.startswith("/api/") or status >= 400:
+                try:
+                    security.record(route, request.method, status, signals)
+                except Exception:  # noqa: BLE001 - mark coverage unavailable until restart
+                    security_available = False
             if request.method == "POST" and route in ROUTES:
                 end = time.monotonic()
                 traffic[ROUTES[route]].append(
-                    (end, status, round(1000 * (end - start)))
+                    (end, status, round(1000 * (end - signals.started)))
                 )
 
     return app
