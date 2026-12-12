@@ -87,8 +87,11 @@ def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
             timeout=17,
         )
         response.raise_for_status()
-        return json.loads(response.json()["choices"][0]["message"]["content"])
-    except (httpx.HTTPError, ValueError, KeyError, IndexError) as error:
+        result = json.loads(response.json()["choices"][0]["message"]["content"])
+        if not isinstance(result, dict):
+            raise ValueError("Expected a JSON object")
+        return result
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
         raise BankError(
             503,
             "chat_unavailable",
@@ -120,31 +123,29 @@ def localize(db: Session, text: str, language: str) -> str:
     """Translate static status prose without sending account or invoice data."""
     if language.lower() in {"en", "english"}:
         return text
-    result = model_json(
-        db,
-        [
-            {
-                "role": "system",
-                "content": "Translate the provided banking status text into the requested language. Return JSON with only a 'text' string. Preserve the words Confirm and Cancel as button names. Do not add facts or numbers.",
-            },
-            {"role": "user", "content": json.dumps({"language": language, "text": text})},
-        ],
+    try:
+        result = model_json(
+            db,
+            [
+                {
+                    "role": "system",
+                    "content": "Translate the provided banking status text into the requested language. Return JSON with only a 'text' string. Preserve the words Confirm and Cancel as button names. Do not add facts or numbers.",
+                },
+                {"role": "user", "content": json.dumps({"language": language, "text": text})},
+            ],
+        )
+    except BankError:
+        # A translation outage must not conceal a review, cancellation or completed payment.
+        return text
+    translated = result.get("text")
+    return (
+        translated if isinstance(translated, str) and 0 < len(translated.strip()) <= 2000 else text
     )
-    return str(result.get("text", text))[:2000]
 
 
-def remember(
-    db: Session, browser: BrowserSession, message: str, response: str, language: str
-) -> None:
-    """Retain bounded, server-owned chat context with credential patterns redacted."""
-    safe = re.sub(r"\bmb[su]-[A-Za-z0-9-]+\b", "[redacted credential]", message)
-    browser.messages = (
-        browser.messages
-        + [
-            {"role": "user", "content": safe},
-            {"role": "assistant", "content": response, "language": language},
-        ]
-    )[-12:]
+def remember_language(db: Session, browser: BrowserSession, language: str) -> None:
+    """Keep only the language used for subsequent payment replies, never a transcript."""
+    browser.messages = [{"language": language}]
     db.commit()
 
 
@@ -205,12 +206,7 @@ def answer(
             result = {"message": localize(db, "Payment cancelled. No transfer was sent.", language)}
         else:
             banking.confirm(browser, draft)
-            # Complete first; translation failures must never hide an already booked payment.
-            text = "Payment completed in the master bank."
-            try:
-                text = localize(db, text, language)
-            except BankError:
-                pass
+            text = localize(db, "Payment completed in the master bank.", language)
             result = {
                 "message": text
                 + "\n"
@@ -219,7 +215,7 @@ def answer(
                 + format_euros(draft.payload["payment"]["amount_minor"]),
                 "refresh": True,
             }
-        remember(db, browser, message, result["message"], language)
+        remember_language(db, browser, language)
         return result
     if banking and confirmation_id:
         banking.reviewed(browser, confirmation_id, "chat", selected_target)
@@ -317,5 +313,5 @@ def answer(
                     "client": public_user(target),
                 },
             }
-    remember(db, browser, message, result["message"], language)
+    remember_language(db, browser, language)
     return result

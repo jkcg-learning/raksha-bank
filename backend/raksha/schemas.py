@@ -36,6 +36,13 @@ class Transfer(Input):
     target_id: str | None = Field(default=None, max_length=100)
 
 
+class TransferReceipt(BaseModel):
+    """Tie the sanitized bank result to the review that the browser displayed."""
+
+    model_config = ConfigDict(extra="allow")
+    confirmation_id: str
+
+
 class Schedule(Transfer):
     """Describe a weekly or monthly scheduled payment."""
 

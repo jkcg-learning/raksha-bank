@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Check, CheckCheck, FileText, Plus, Send, Upload } from 'lucide-react';
 import type { AccountView, Draft } from '../../contracts/api';
-import { api, displayIban, money } from './api';
+import { api, confirmTransfer, displayIban, money, UnverifiedWrite } from './api';
 import { ErrorNotice, Field, ReviewPanel, Submit, Success, formValues } from './ui';
 
 /** Execute transfers only after a distinct review and confirmation step. */
@@ -11,8 +11,46 @@ export function TransferForm({ target, onRefresh }: { target?: string; onRefresh
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const [unverified, setUnverified] = useState(false);
+
+  async function finish(action: 'confirm' | 'cancel') {
+    if (!draft || busy || unverified) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (action === 'confirm') {
+        await confirmTransfer(draft.confirmation_id, target);
+        setSent(true);
+        onRefresh();
+      } else {
+        await api(`/transfers/${draft.confirmation_id}/cancel${context}`, 'POST');
+      }
+      setDraft(null);
+    } catch (e) {
+      if (e instanceof UnverifiedWrite) setUnverified(true);
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <div className="two-column"><section className="panel form-panel"><span className="section-tag"><Send size={17} /> MAKE A TRANSFER</span><h2>A little closer.<br />In a few simple steps.</h2><p className="muted">Send money to an IBAN. You’ll review every detail before it leaves your account.</p><ErrorNotice error={error} />{sent && <Success>Your transfer is complete.</Success>}
-    {!draft ? <form onSubmit={async e => { const body = formValues(e); setBusy(true); setError(''); setSent(false); try { setDraft(await api('/transfers/prepare', 'POST', { ...body, target_id: target ?? null })); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}><Field label="Recipient IBAN"><input name="to_iban" placeholder="FR76 0000 0000 …" autoComplete="off" maxLength={64} required /></Field><Field label="Amount in EUR"><div className="input-affix"><span>€</span><input name="amount" inputMode="decimal" placeholder="0.00" pattern="[0-9]+([.,][0-9]{1,2})?" required /></div></Field><Submit busy={busy}>Review transfer <ArrowRight size={17} /></Submit></form> : <ReviewPanel onCancel={async () => { try { await api(`/transfers/${draft.confirmation_id}/cancel${context}`, 'POST'); setDraft(null); } catch (e) { setError((e as Error).message); } }}><span className="eyebrow">REVIEW YOUR TRANSFER</span><h3>{money(draft.amount_minor)}</h3><span className="muted">To IBAN</span><p className="iban">{displayIban(draft.to_iban)}</p><p className="muted">This payment has not been sent. Check the recipient and amount, then confirm.</p><button className="button primary" disabled={busy} onClick={async () => { setBusy(true); setError(''); try { await api(`/transfers/${draft.confirmation_id}/confirm${context}`, 'POST'); setDraft(null); setSent(true); onRefresh(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}><Check size={17} />{busy ? 'Sending…' : 'Confirm'}</button></ReviewPanel>}
+    {!draft ? <form onSubmit={async e => { const body = formValues(e); setBusy(true); setError(''); setSent(false); try { setDraft(await api('/transfers/prepare', 'POST', { ...body, target_id: target ?? null })); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}><Field label="Recipient IBAN"><input name="to_iban" placeholder="FR76 0000 0000 …" autoComplete="off" maxLength={64} required /></Field><Field label="Amount in EUR"><div className="input-affix"><span>€</span><input name="amount" inputMode="decimal" placeholder="0.00" pattern="[0-9]+([.,][0-9]{1,2})?" required /></div></Field><Submit busy={busy}>Review transfer <ArrowRight size={17} /></Submit></form> : (
+      <ReviewPanel onCancel={busy || unverified ? undefined : () => finish('cancel')}>
+        <span className="eyebrow">{unverified ? 'CHECK TRANSFER STATUS' : 'REVIEW YOUR TRANSFER'}</span>
+        <h3>{money(draft.amount_minor)}</h3>
+        <span className="muted">To IBAN</span>
+        <p className="iban">{displayIban(draft.to_iban)}</p>
+        {unverified ? (
+          <p role="status">Check Transactions for this payment. If its status is unclear, contact the team before sending again.</p>
+        ) : <>
+          <p className="muted">Check the recipient and amount before confirming.</p>
+          <button type="button" className="button primary" disabled={busy} onClick={() => finish('confirm')}>
+            <Check size={17} />{busy ? 'Please wait…' : 'Confirm'}
+          </button>
+        </>}
+      </ReviewPanel>
+    )}
   </section><aside className="soft-panel"><span className="round-icon"><CheckCheck size={25} /></span><h3>One final check.<br />A little more confidence.</h3><p>We’ll always show you the recipient and exact amount before you send.</p><div className="tip"><span>01</span> Enter the recipient’s IBAN.</div><div className="tip"><span>02</span> Choose the amount.</div><div className="tip"><span>03</span> Review, then confirm.</div></aside></div>;
 }
 

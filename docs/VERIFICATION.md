@@ -2,7 +2,13 @@
 
 Recorded 12 December 2026. A passing build is not a complete organizer acceptance pass.
 
-## Passed locally
+## Payment review branch
+
+- After integrating the runtime changes from PR #11, `make check` passed with 66 backend tests and 12 frontend tests. The checks included lint, formatting, types, a production web build, documentation and secret scanning.
+- All 16 synthetic Chromium journeys passed against that build using the [QA runner](../e2e/README.md) from PR #13. It uses a local ledger, SQLite and scripted model replies.
+- The new tests cover mismatched receipts, unknown bank outcomes, blocked replay and cancellation, and retaining the review when translation fails. Live payment confirmation, PostgreSQL concurrency and real model behavior still need verification.
+
+## Previously verified on the runtime baseline
 
 - Python lint/format and static typing.
 - Forty combined deterministic API/security tests: role boundaries, fresh identity checks, cross-account denial, document ownership, CSRF/origin denial, wrong password handling, exact cents/mod-97, encrypted signup token storage, unchanged reference IBAN forwarding, invoice parsing, separate confirmation, expiry, replacement/cancellation, advisor invoice cancellation, and idempotent replay.

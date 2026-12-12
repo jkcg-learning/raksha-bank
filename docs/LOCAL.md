@@ -68,3 +68,25 @@ node tests/browser-smoke.mjs
 An HTTP 402 from Mistral means the supplied API account needs billing/credit attention. The banking pages still work; the assistant must not be presented as verified until actual provider calls succeed. After changing `.env`, restart the API process. No additional model calls run automatically at startup.
 
 Master-bank reset invalidates signup identities and removes documents. Authentication revalidates the live identity; stale local users cannot use a revoked token. Coordinate cleanup of reset-era signup records and advisor selections before the next half. Do not delete original credentials or change their passwords.
+
+## Guest-only smoke check
+
+Use a clean checkout without local env files. After installing the project dependencies, start the API from the repository root with a disposable encryption key, an isolated SQLite file, and no usable upstream services. The temporary database is for this check only. Stop the process before starting another run.
+
+```sh
+mkdir -p private
+export TOKEN_ENCRYPTION_KEY="$(.venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+export DATABASE_URL="sqlite:///$(mktemp "$PWD/private/guest.XXXXXX")"
+export MASTER_BANK_URL="http://127.0.0.1:1"
+export MASTER_SYSTEM_TOKEN="" MISTRAL_API_KEY=""
+.venv/bin/python -m uvicorn raksha.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+In a second terminal at the repository root, start the loopback-only web server.
+
+```sh
+cd frontend
+./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Visit [the local app](http://127.0.0.1:5173/). Vite proxies `/healthz` and `/api` to FastAPI. Expect a healthy database, a guest session, an unavailable assistant and a sign-in requirement for account data. Stop both processes after checking. The guest check does not exercise signup or real banking.

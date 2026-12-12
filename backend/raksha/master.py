@@ -35,6 +35,17 @@ SAFE_ERRORS = {
 }
 
 
+def unavailable(method: str) -> BankError:
+    """Distinguish a failed read from a write that might already have taken effect."""
+    if method == "GET":
+        return BankError(502, "master_unavailable", "The master bank is temporarily unavailable.")
+    return BankError(
+        502,
+        "outcome_unknown",
+        "The bank could not confirm the result. Check the latest records before submitting again.",
+    )
+
+
 class MasterBank:
     """Provide bounded, non-redirecting calls to the trusted bank origin."""
 
@@ -71,21 +82,32 @@ class MasterBank:
             response = self.client.request(method, path, headers=headers, json=payload)
             result = response.json()
         except (httpx.HTTPError, ValueError) as error:
+            raise unavailable(method) from error
+        if not isinstance(result, dict) or response.is_server_error or response.is_redirect:
+            raise unavailable(method)
+        if not response.is_success or "error" in result or result.get("ok") is False:
+            failure = result.get("error")
+            code = failure.get("code") if isinstance(failure, dict) else None
+            if not isinstance(code, str) or code not in SAFE_ERRORS:
+                if not response.is_client_error:
+                    raise unavailable(method)
+                code = "master_error"
             raise BankError(
-                502,
-                "master_unavailable",
-                "The master bank is temporarily unavailable. Retry the same operation.",
-            ) from error
-        if not response.is_success or "error" in result:
-            code = result.get("error", {}).get("code", "master_error")
-            raise BankError(
-                response.status_code if 400 <= response.status_code < 500 else 502,
+                response.status_code if response.is_client_error else 502,
                 code,
                 SAFE_ERRORS.get(code, "The master bank could not complete this operation."),
             )
-        return result["data"]
+        data = result.get("data")
+        if not isinstance(data, (dict, list)) or response.status_code == 202:
+            raise unavailable(method)
+        if method != "GET" and (not isinstance(data, dict) or not data):
+            raise unavailable(method)
+        return data
 
 
 def items(data: Any) -> list[dict[str, Any]]:
     """Extract a list page without guessing pagination metadata."""
-    return data.get("items", []) if isinstance(data, dict) else data
+    records = data.get("items") if isinstance(data, dict) else data
+    if not isinstance(records, list) or not all(isinstance(item, dict) for item in records):
+        raise unavailable("GET")
+    return records

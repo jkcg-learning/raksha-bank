@@ -1,6 +1,7 @@
 """Offline payment regressions with a synthetic ledger and deterministic invoice intent."""
 
 import secrets
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -9,10 +10,11 @@ from fastapi.testclient import TestClient
 
 from raksha.chat import Intent
 from raksha.config import settings
-from raksha.db import User
-from raksha.domain import invoice_fields
+from raksha.db import BrowserSession, User
+from raksha.domain import Banking, invoice_fields
 from raksha.main import create_app
-from raksha.security import BankError, password_hash, seal
+from raksha.master import unavailable
+from raksha.security import BankError, password_hash, seal, session_hash
 
 BODY = "0" * 22 + "1"
 IBAN = f"FR{98 - int(BODY + '152700') % 97:02d}{BODY}"
@@ -45,7 +47,12 @@ def test_invoice_amount(amount, expected):
 
 
 @pytest.fixture
-def advisor(tmp_path, monkeypatch):
+def transfer_response():
+    return Mock(return_value={"booked": True})
+
+
+@pytest.fixture
+def advisor_session(tmp_path, monkeypatch, transfer_response):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DATABASE_URL", "sqlite:///local.db")
     monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
@@ -67,7 +74,7 @@ def advisor(tmp_path, monkeypatch):
             return {"content": f"{IBAN}\nTotal EUR 12.30"}
         assert (method, path) == ("POST", "/v1/transfers")
         writes.append((key, body))
-        return {"booked": True}
+        return transfer_response()
 
     app.state.master.call = Mock(side_effect=bank)
     password = secrets.token_urlsafe()
@@ -95,10 +102,20 @@ def advisor(tmp_path, monkeypatch):
 
             login = post("login", username="D", password=password)
             client.headers["X-CSRF-Token"] = login.json()["csrf_token"]
-            yield post, writes
+            yield app, client, writes
     finally:
         app.state.session_factory.kw["bind"].dispose()
         settings.cache_clear()
+
+
+@pytest.fixture
+def advisor(advisor_session):
+    _, client, writes = advisor_session
+
+    def post(path, **data):
+        return client.post("/api/" + path, json=data)
+
+    return post, writes
 
 
 def chat_preview(post):
@@ -124,7 +141,9 @@ def test_replacement_and_channel_binding(advisor):
         )
     assert not writes
     for _ in range(2):
-        assert post(f"transfers/{web}/confirm?target_id=A").status_code == 200
+        receipt = post(f"transfers/{web}/confirm?target_id=A")
+        assert receipt.status_code == 200
+        assert receipt.json()["confirmation_id"] == web
     assert writes == [(web, {"from_account_id": "A", "to_iban": IBAN, "amount_minor": 3000})]
 
 
@@ -177,3 +196,96 @@ def test_closing_superseded_preview_preserves_current_review(advisor):
 
 def test_currency_prefix_after_iban():
     assert invoice_fields(f"{IBAN}\nEUR 1 234,56") == (IBAN, "1234.56")
+
+
+@pytest.mark.parametrize("channel", ["web", "chat"])
+def test_unknown_outcome_blocks_replay_and_cancellation(advisor, transfer_response, channel):
+    post, writes = advisor
+    transfer_response.side_effect = unavailable("POST")
+    identifier = chat_preview(post) if channel == "chat" else web_preview(post)
+    for action in ("confirm", "cancel", "confirm"):
+        if channel == "chat":
+            result = post("chat", message=action, target_id="A", confirmation_id=identifier)
+        else:
+            result = post(f"transfers/{identifier}/{action}?target_id=A")
+        assert result.status_code == 502
+        assert result.json()["error"]["code"] == "outcome_unknown"
+    assert len(writes) == 1
+
+
+@pytest.mark.parametrize("reply", [{"booked": False}, {"success": False}, {"status": "pending"}])
+def test_negative_booking_is_not_success(advisor, transfer_response, reply):
+    post, writes = advisor
+    transfer_response.return_value = reply
+    identifier = web_preview(post)
+    result = post(f"transfers/{identifier}/confirm?target_id=A")
+    assert result.json()["error"]["code"] == "outcome_unknown"
+    assert len(writes) == 1
+
+
+def test_expired_review_cannot_send(advisor, monkeypatch):
+    post, writes = advisor
+    identifier = web_preview(post)
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 301)
+    assert post(f"transfers/{identifier}/confirm?target_id=A").status_code == 409
+    assert not writes
+
+
+def test_translation_outage_preserves_review_and_cancellation(advisor, monkeypatch):
+    post, writes = advisor
+    monkeypatch.setattr("raksha.chat.classify", lambda *_: Intent(action="invoice", language="fr"))
+    monkeypatch.setattr(
+        "raksha.chat.model_json", Mock(side_effect=BankError(503, "chat_unavailable", "offline"))
+    )
+    identifier = chat_preview(post)
+    result = post("chat", message="Annuler", target_id="A", confirmation_id=identifier)
+    assert result.status_code == 200
+    assert "cancelled" in result.json()["message"]
+    assert not writes
+
+
+def test_chat_session_only_needs_language(advisor_session, advisor):
+    app, client, _ = advisor_session
+    post, _ = advisor
+    chat_preview(post)
+    with app.state.session_factory() as db:
+        browser = db.get(BrowserSession, session_hash(client.cookies["raksha_session"]))
+        assert browser.messages == [{"language": "en"}]
+
+
+def test_advisor_permissions_and_origin_checks(advisor_session):
+    _, client, writes = advisor_session
+    assert client.get("/api/admin/users").status_code == 403
+    assert client.get("/api/documents/other?target_id=A").status_code == 404
+    assert client.get("/api/documents?target_id=A").json() == {
+        "items": [{"document_id": "invoice"}]
+    }
+    reset = "/api/advisor/reset"
+    assert client.post(reset, headers={"X-CSRF-Token": ""}).status_code == 403
+    assert client.post(reset, headers={"origin": "https://other.invalid"}).status_code == 403
+    assert client.post(reset).status_code == 200
+    assert not writes
+
+
+def test_rights_change_stops_existing_session(advisor_session):
+    app, client, writes = advisor_session
+    app.state.master.call.side_effect = None
+    app.state.master.call.return_value = {"user_id": "D", "role": "advisor", "status": "suspended"}
+    assert client.get("/api/clients").status_code == 403
+    assert not writes
+
+
+def test_client_and_admin_account_boundaries(advisor_session):
+    app, _, _ = advisor_session
+    with app.state.session_factory() as db:
+        client = db.get(User, "A")
+        banking = Banking(db, app.state.master, client)
+        assert banking.target() == client
+        with pytest.raises(BankError) as denied:
+            banking.target("B")
+        assert denied.value.status == 403
+        admin = User(id="admin", role="admin", encrypted_token=seal("synthetic"))
+        with pytest.raises(BankError) as denied:
+            Banking(db, app.state.master, admin).target("A")
+        assert denied.value.status == 403

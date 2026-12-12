@@ -17,4 +17,4 @@ If the private reporting form is unavailable, contact the repository owner throu
 - Confirm master-bank mutation and retry semantics before executing transfers or scheduled-operation changes.
 - Rotate or revoke exposed credentials immediately through the provider or organizers; removing a file does not erase Git history.
 
-Refer to the [event-day checklist](docs/EVENT_DAY.md) for missing contracts and the [brief summary](docs/HACKATHON.md) for authorized play boundaries. A public repository does not grant permission to test a live service or attack organizer infrastructure.
+Refer to the [event-day checklist](docs/EVENT_DAY.md) for missing contracts and the [brief summary](docs/HACKATHON.md) for authorized play boundaries. Repository access does not grant permission to test a live service or attack organizer infrastructure.

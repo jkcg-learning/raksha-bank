@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import BrowserSession, Confirmation, User
-from .master import MasterBank, items
+from .master import MasterBank, items, unavailable
 from .security import BankError, euros_to_minor, unseal, valid_iban
 
 
@@ -44,6 +44,12 @@ def clean(data: Any) -> Any:
     if isinstance(data, list):
         return [clean(value) for value in data]
     return data
+
+
+def public_page(data: Any) -> dict[str, Any]:
+    """Provide one browser list shape for both bare lists and paginated responses."""
+    records = items(data)
+    return clean(data if isinstance(data, dict) else {"items": records})
 
 
 class Banking:
@@ -91,7 +97,13 @@ class Banking:
         accounts = items(self.master.call("GET", f"/v1/users/{target.id}/accounts", self.token))
         if not accounts:
             raise BankError(404, "account", "No account is available for this user.")
-        return accounts[0]
+        account = accounts[0]
+        account_id = account.get("account_id") or account.get("id")
+        if not account_id or any(
+            account.get(field, target.id) != target.id for field in ("owner_id", "user_id")
+        ):
+            raise unavailable("GET")
+        return {**account, "account_id": account_id}
 
     def profile(self, target: User) -> dict[str, Any]:
         """Read an authorized user's current profile and version."""
@@ -141,7 +153,7 @@ class Banking:
         """Persist an immutable transfer draft bound to actor, session, and target."""
         account = self.account(target)
         payload = {
-            "from_account_id": account.get("id", account.get("account_id")),
+            "from_account_id": account["account_id"],
             "to_iban": valid_iban(iban),
             "amount_minor": euros_to_minor(amount),
         }
@@ -183,6 +195,8 @@ class Banking:
             raise BankError(
                 409, "confirmation", "Payment context changed. Review the payment again."
             )
+        if draft.state == "unknown":
+            raise unavailable("POST")
         return draft
 
     def confirm(self, browser: BrowserSession, draft: Confirmation) -> dict[str, Any]:
@@ -197,21 +211,36 @@ class Banking:
             )
         target = self.target(draft.target_id)
         account = self.account(target)
-        if (
-            account.get("id", account.get("account_id"))
-            != draft.payload["payment"]["from_account_id"]
-        ):
+        if account["account_id"] != draft.payload["payment"]["from_account_id"]:
             raise BankError(
                 409, "account", "The source account changed. Prepare the payment again."
             )
-        result = self.master.call(
-            "POST", "/v1/transfers", self.token, draft.payload["payment"], draft.id
-        )
+        try:
+            result = clean(
+                self.master.call(
+                    "POST", "/v1/transfers", self.token, draft.payload["payment"], draft.id
+                )
+            )
+            if (
+                not isinstance(result, dict)
+                or not result
+                or result.get("booked", True) is not True
+                or result.get("success", True) is not True
+                or result.get("status") in ("failed", "rejected", "pending", "cancelled")
+            ):
+                raise unavailable("POST")
+        except BankError as error:
+            if error.code == "outcome_unknown":
+                # Do not let a later confirm or cancellation misrepresent an ambiguous write.
+                draft.state = "unknown"
+                browser.pending_id = None
+                self.db.commit()
+            raise
         draft.state = "complete"
-        draft.result = clean(result)
+        draft.result = result
         browser.pending_id = None
         self.db.commit()
-        return clean(result)
+        return result
 
 
 def invoice_fields(content: str) -> tuple[str, str]:

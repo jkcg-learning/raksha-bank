@@ -9,7 +9,7 @@ React, TypeScript, and Tailwind provide the interface; FastAPI enforces identity
 
 **Current status:** locally runnable; no public deployment. Banking read/write flows have live synthetic-user smoke coverage. Live Mistral verification is blocked by HTTP 402 from the supplied API account. See [verification](docs/VERIFICATION.md) for precise evidence and remaining limits.
 
-**Latest team handoff:** use branch `feat/bank-runtime`. `main` contains the earlier merged baseline; this branch includes the runtime setup, verified API fixes, and application tests. See [HANDOFF.md](docs/HANDOFF.md) for takeover tasks.
+The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day checklist](docs/EVENT_DAY.md), [permissions](docs/PRODUCT.md) and [match playbook](docs/PLAYBOOK.md) for the remaining checks and responsibilities.
 
 ## Run locally
 
@@ -18,12 +18,12 @@ Prerequisites: Python 3.12+, Node 24+, Docker Desktop with Compose, and Git. The
 1. Clone and prepare the toolchains:
 
    ```sh
-   git clone --branch feat/bank-runtime https://github.com/jkcg-learning/raksha-bank.git
+   git clone https://github.com/jkcg-learning/raksha-bank.git
    cd raksha-bank
    make setup
    ```
 
-2. Configure the ignored `.env` and `private/bootstrap.json` privately. See [local configuration](docs/LOCAL.md). Never commit the participant sheet, passwords, user/system tokens, or the Mistral key. Keep the generated encryption key stable.
+2. Configure the ignored `.env` and `private/bootstrap.json` privately. See [local configuration](docs/LOCAL.md). Never commit the participant sheet, passwords, user/system tokens, or the Mistral key. Keep the generated encryption key stable. Store participant PDFs under `private/`. Git also ignores numbered copies of the brief downloaded outside this directory.
 3. Run `make dev`, then open **http://localhost:8080**. Original users log in with their unchanged sheet credentials; new users sign up through the website.
 
 `make dev` runs web, API, and PostgreSQL as separate local processes in containers. It then imports original identities from the ignored local bootstrap file using read-only master-bank calls. Missing bootstrap credentials leave the database's existing identities unchanged.

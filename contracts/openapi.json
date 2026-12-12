@@ -364,7 +364,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "title": "Response Confirm Api Transfers  Confirmation Id  Confirm Post"
+                  "$ref": "#/components/schemas/TransferReceipt"
                 }
               }
             }
@@ -1503,6 +1503,21 @@
         ],
         "title": "Transfer",
         "description": "Describe a payment proposal, never an executed transfer."
+      },
+      "TransferReceipt": {
+        "properties": {
+          "confirmation_id": {
+            "type": "string",
+            "title": "Confirmation Id"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "confirmation_id"
+        ],
+        "title": "TransferReceipt",
+        "description": "Tie the sanitized bank result to the review that the browser displayed."
       },
       "ValidationError": {
         "properties": {

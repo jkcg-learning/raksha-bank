@@ -1,11 +1,11 @@
 # Team handoff: current application
 
-Continue from **`feat/bank-runtime`**. The first UI/API baseline was merged into `main` through [PR #6](https://github.com/jkcg-learning/raksha-bank/pull/6); the runtime branch adds the working local environment, live API compatibility fixes, tests, containers, and updated onboarding. The full build remains tracked in [issue #3](https://github.com/jkcg-learning/raksha-bank/issues/3).
+Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pull/11) added the working local environment, live API compatibility fixes, tests and containers. [Issue #3](https://github.com/jkcg-learning/raksha-bank/issues/3) remains open for full application acceptance.
 
 ## Get the latest work
 
 ```sh
-git clone --branch feat/bank-runtime https://github.com/jkcg-learning/raksha-bank.git
+git clone https://github.com/jkcg-learning/raksha-bank.git
 cd raksha-bank
 make setup
 # Configure .env and private/bootstrap.json privately; see docs/LOCAL.md.
@@ -14,7 +14,11 @@ make dev
 
 Open **http://localhost:8080**. The owner's existing hot-reload preview is **http://localhost:5173**. Stop an existing host API before starting a container API on the same port. Prerequisites are Python 3.12+, Node 24+, Docker Desktop with Compose, and repository access. This private repository requires an owner invitation for anyone without access.
 
-## Implemented and checked
+## Local checks
+
+After setup, run `make check` at the repository root. The automated tests use synthetic data. They do not require live model or banking calls. See [the guest-only smoke check](LOCAL.md#guest-only-smoke-check) to exercise the proxy without credentials.
+
+## Implemented and checked on the runtime baseline
 
 - Responsive emerald/navy/ivory landing and account UI, signup/login/logout, transactions, transfer review/confirmation, scheduled payments, profiles, documents, advisor selection, admin management, and chat UI.
 - Real FastAPI/master-bank adapter, verified uppercase role/status/category handling, server-side role and account/document/schedule guards, encrypted user tokens, Argon2id passwords, opaque sessions, and CSRF/origin checks.

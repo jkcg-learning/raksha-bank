@@ -27,8 +27,8 @@ export function Submit({ busy, children }: { busy: boolean; children: ReactNode 
 }
 
 /** Render an accessible in-page payment review without a focus-trapping overlay. */
-export function ReviewPanel({ children, onCancel }: { children: ReactNode; onCancel: () => void }) {
-  return <section className="review-panel" aria-label="Review payment"><button className="icon-button review-close" onClick={onCancel} aria-label="Cancel payment"><X size={18} /></button>{children}</section>;
+export function ReviewPanel({ children, onCancel }: { children: ReactNode; onCancel?: () => void }) {
+  return <section className="review-panel" aria-label="Review payment">{onCancel && <button className="icon-button review-close" onClick={onCancel} aria-label="Cancel payment"><X size={18} /></button>}{children}</section>;
 }
 
 /** Extract form values without floating point conversion of payment amounts. */

@@ -32,6 +32,10 @@ export interface Draft {
   amount_minor: number;
   expires_at?: number;
 }
+export interface TransferReceipt {
+  confirmation_id: string;
+  booked?: boolean;
+}
 export interface ChatResponse {
   message: string;
   confirmation?: Draft;
