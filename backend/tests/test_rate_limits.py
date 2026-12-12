@@ -233,3 +233,12 @@ def test_rejected_signups_cannot_exhaust_the_global_bucket(bank: Any, monkeypatc
     )
     assert result.status_code == 200
     assert sum(path == "/v1/signup" for _, path, _ in fake.requests) == 1
+
+
+def test_malformed_content_length_is_refused_not_crashed(bank: Any) -> None:
+    """Pass 2 (#52): a non-numeric Content-Length returns 413 instead of a 500."""
+    client, _, _ = bank
+    headers = {**guest(client), "Content-Length": "abc", "Content-Type": "application/json"}
+    result = client.post("/api/logout", headers=headers, content=b"{}")
+    assert result.status_code == 413
+    assert login(client, "a")

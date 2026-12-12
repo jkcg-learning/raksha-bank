@@ -321,7 +321,8 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
                 {"error": {"code": "origin", "message": "This request origin is not allowed."}},
                 status_code=403,
             )
-        if int(request.headers.get("content-length", "0") or 0) > 3 * 1024 * 1024:
+        length = request.headers.get("content-length", "0") or "0"
+        if not length.isdigit() or int(length) > 3 * 1024 * 1024:
             app.state.monitor.record("too_large")
             return JSONResponse(
                 {"error": {"code": "too_large", "message": "Request is too large."}},
