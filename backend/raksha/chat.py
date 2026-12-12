@@ -77,9 +77,9 @@ def response_schema() -> dict[str, Any]:
 
 @signals.timed("model")
 def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
-    """Make one bounded Mistral call after atomically reserving local budget."""
+    """Make one bounded model call after atomically reserving local budget."""
     config = settings()
-    key = config.mistral_api_key.get_secret_value()
+    key = config.model_key.get_secret_value()
     if not key:
         raise BankError(
             503,
@@ -100,17 +100,28 @@ def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
             "chat_budget",
             "The assistant's configured usage allowance is exhausted. Banking pages remain available.",
         )
+    router = config.llm_provider == "openrouter"
+    payload: dict[str, Any] = {
+        "model": config.openrouter_model if router else config.mistral_model,
+        "messages": messages,
+        "temperature": 0,
+        "max_tokens": 650,
+        "response_format": {"type": "json_object"},
+    }
+    if router:
+        payload["provider"] = {
+            "only": ["mistral"],
+            "data_collection": "deny",
+            "zdr": True,
+            "require_parameters": True,
+            "allow_fallbacks": False,
+        }
     try:
         response = httpx.post(
-            "https://api.mistral.ai/v1/chat/completions",
+            config.openrouter_endpoint if router else config.mistral_endpoint,
             headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": config.mistral_model,
-                "messages": messages,
-                "temperature": 0,
-                "max_tokens": 650,
-                "response_format": {"type": "json_object"},
-            },
+            json=payload,
+            follow_redirects=False,
             timeout=17,
         )
         response.raise_for_status()
