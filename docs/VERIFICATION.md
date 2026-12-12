@@ -2,6 +2,12 @@
 
 Recorded 12 December 2026. A passing build is not a complete organizer acceptance pass.
 
+## Cloud monitoring regression checks
+
+The monitor browser check exercises local and cloud switching, two reporting workers, loss of telemetry and the public-only view. The isolated HTTPS test uses synthetic workers. Live private telemetry still needs the [deployment handoff](../monitor/CLOUD.md#activation-handoff).
+
+The guest chat limit test holds the application clock inside one fixed minute for 21 requests and checks a second visitor. It advances across the minute boundary to verify that the original visitor can chat again. This avoids an intermittent assertion when CI naturally crosses that boundary. The deployed limiter is unchanged.
+
 ## Local Codex and security dashboard
 
 On local `main` at `4b98efe` with the chatbot changes, `make check` passed 118 backend and 12 frontend tests. All 16 browser journeys passed with scripted replies and again with the signed-in Codex CLI 0.177.3. The final Codex run used English synthetic prompts, including supplier safety, read-only invoice inspection, a separate confirmation and advisor cancellation. The bank was an in-memory synthetic ledger with SQLite application state. No organizer transfer or Mistral call ran.

@@ -1,0 +1,61 @@
+name: Monitor image checks
+
+on:
+  pull_request:
+    paths:
+      - "monitor/**"
+      - "backend/Dockerfile"
+      - "backend/requirements.lock"
+      - ".dockerignore"
+      - ".github/workflows/monitor-images.yml"
+  push:
+    branches: [main]
+    paths:
+      - "monitor/**"
+      - "backend/Dockerfile"
+      - "backend/requirements.lock"
+      - ".dockerignore"
+      - ".github/workflows/monitor-images.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Isolated API and collector images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and verify separate factories without a network or bank credentials
+        run: |
+          docker build --target production -f backend/Dockerfile -t raksha-api-test .
+          docker build -f monitor/Dockerfile -t raksha-collector-test .
+          docker run --rm --network none -i raksha-api-test python - <<'PY'
+          import os, secrets
+          from cryptography.fernet import Fernet
+          from monitor.cloud import create_observed_app, PATH
+          os.environ.update(
+              MONITOR_BANK_ORIGIN="https://bank.invalid",
+              MONITOR_COLLECTOR_URL="https://collector.invalid",
+              MONITOR_WRITE_TOKEN=secrets.token_urlsafe(32),
+              TOKEN_ENCRYPTION_KEY=Fernet.generate_key().decode(),
+              DATABASE_URL="sqlite:///:memory:",
+              MASTER_BANK_URL="http://127.0.0.1:1",
+          )
+          routes = {route.path for route in create_observed_app().routes}
+          assert "/healthz" in routes and PATH not in routes
+          PY
+          docker run --rm --network none -i raksha-collector-test python - <<'PY'
+          import importlib.util, os, secrets
+          from monitor.cloud import create_collector, PATH
+          os.environ.update(
+              MONITOR_BANK_ORIGIN="https://bank.invalid",
+              MONITOR_WRITE_TOKEN=secrets.token_urlsafe(32),
+              MONITOR_READ_TOKEN=secrets.token_urlsafe(32),
+          )
+          assert importlib.util.find_spec("raksha") is None
+          assert {route.path for route in create_collector().routes} == {PATH}
+          PY

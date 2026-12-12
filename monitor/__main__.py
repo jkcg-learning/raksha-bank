@@ -6,10 +6,12 @@ import json
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 import uvicorn
 
-from .agent import Agent, dashboard
+from .agent import LOCAL_HOSTS, Agent, dashboard
+from .cloud import CloudFeed, secure_origin
 from .observe import REPORT
 from .probes import origin
 
@@ -47,6 +49,8 @@ def simulation():
 async def once(agent):
     await agent.services()
     await agent.chat()
+    if agent.feed:
+        await agent.feed.poll()
     data = agent.snapshot()
     print(json.dumps(data, ensure_ascii=False))
     rows = data["services"] + (data["chat"] if agent.rounds else [])
@@ -55,12 +59,22 @@ async def once(agent):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    source = parser.add_mutually_exclusive_group(required=True)
+    source = parser.add_mutually_exclusive_group()
     source.add_argument(
         "--demo", action="store_true", help="Run the isolated, scripted application"
     )
     source.add_argument(
         "--target", type=origin, help="Your bank's public origin or loopback URL"
+    )
+    parser.add_argument(
+        "--cloud",
+        type=secure_origin,
+        help="HTTPS bank origin for the private collector, optionally alongside a local --target",
+    )
+    parser.add_argument(
+        "--public-only",
+        action="store_true",
+        help="Check only cloud homepage and readiness until a collector is provisioned",
     )
     parser.add_argument(
         "--interval",
@@ -90,24 +104,58 @@ def main():
         parser.error("Use at most 12 chat rounds or one for --once")
     if args.telemetry and args.demo:
         parser.error("Demo uses its own temporary telemetry")
+    if not (args.demo or args.target or args.cloud):
+        parser.error("Choose --demo, --target or --cloud")
+    if args.cloud and (args.demo or args.chat_rounds or (args.once and args.target)):
+        parser.error(
+            "Cloud monitoring uses read-only probes. Run --once with a single target."
+        )
+    if args.telemetry and not args.target:
+        parser.error("--telemetry requires a local --target")
+    if (
+        args.target
+        and (args.cloud or args.telemetry)
+        and urlsplit(args.target).hostname not in LOCAL_HOSTS
+    ):
+        parser.error(
+            "Only a loopback --target may use local telemetry or accompany --cloud"
+        )
+    cloud = None
+    if args.public_only and not args.cloud:
+        parser.error("--public-only requires --cloud")
+    if args.cloud:
+        try:
+            cloud = Agent(
+                args.cloud,
+                interval=args.interval,
+                feed=None if args.public_only else CloudFeed(args.cloud),
+            )
+        except (ValueError, OSError):
+            parser.error(
+                "Check the separate HTTPS collector URL, read token and optional CA file"
+            )
     context = (
         simulation()
         if args.demo
         else nullcontext((args.target, REPORT if args.telemetry else None))
     )
     with context as (target, path):
-        agent = Agent(
-            target,
-            demo=args.demo,
-            interval=args.interval,
-            rounds=args.chat_rounds or int(args.demo),
-            report=path,
+        agent = (
+            Agent(
+                target,
+                demo=args.demo,
+                interval=args.interval,
+                rounds=args.chat_rounds or int(args.demo),
+                report=path,
+            )
+            if target
+            else cloud
         )
         if args.once:
             raise SystemExit(asyncio.run(once(agent)))
         print(f"Operator dashboard · http://127.0.0.1:{args.port}", flush=True)
         uvicorn.run(
-            dashboard(agent),
+            dashboard(agent, cloud if target else None),
             host="127.0.0.1",
             port=args.port,
             access_log=False,

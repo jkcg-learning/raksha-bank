@@ -25,12 +25,14 @@ Open [the operator dashboard](http://127.0.0.1:8765). Stop with Ctrl+C. Demo mod
 
 ## Watch a running bank
 
+For **Local / Cloud** switching, start with the [cloud monitoring guide](CLOUD.md). Public checks work without collector credentials. The optional private channel combines multiple API processes without using the local file for cloud requests.
+
 ```sh
 # For the team's local web server. The default probes only GET / and GET /healthz.
 .venv/bin/python -m monitor --target http://127.0.0.1:8080
 ```
 
-Use the origin of your own authorized bank. Remote targets require HTTPS. The monitor rejects URL credentials, paths and query strings and does not follow redirects. There is no browser control for changing the target. Run one monitor per target. The operator server binds only to 127.0.0.1. Keep it private and do not forward its port.
+Use the origin of your own authorized bank. Remote targets require HTTPS. The monitor rejects URL credentials, paths and query strings and does not follow redirects. The browser can only switch between preconfigured targets. The operator server binds only to 127.0.0.1. Keep it private and do not forward its port.
 
 - `--interval 30` sets the pause between public checks in seconds, from 10 to 300. The homepage check validates the HTML shell. The health check requires the API's successful database readiness response. Neither measures browser rendering or master-bank availability.
 - `--once` returns JSON on standard output and exits nonzero for failures, warnings or missing requested results. State changes go to standard error. Use this mode for a single diagnostic run.

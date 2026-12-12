@@ -1,4 +1,4 @@
-"""Optional single-worker ASGI observer. Only allowlisted signals leave the application."""
+"""Per-worker ASGI observer. Only allowlisted signals leave the application."""
 
 import asyncio
 import math
@@ -74,9 +74,12 @@ def read_summary(path):
     return None
 
 
-def aggregate(samples):
-    recent = [(code, ms) for at, code, ms in samples if time.monotonic() - at <= 300]
+def aggregate(samples, *, now=None, durations=None):
+    now = time.monotonic() if now is None else now
+    recent = [(code, ms) for at, code, ms in samples if now - at <= 300]
     latency = sorted(ms for _, ms in recent)
+    if durations is not None:
+        durations.extend(latency)
     return Traffic(
         total=len(recent),
         accepted=sum(200 <= code < 300 for code, _ in recent),
@@ -113,7 +116,7 @@ def meter(app):
     return None
 
 
-def attach(app, path=REPORT, usage_source=meter):
+def attach(app, path=REPORT, usage_source=meter, *, publisher=None):
     """Add bounded aggregates and write them off the request path."""
     from raksha.signals import Signals, current
 
@@ -124,7 +127,19 @@ def attach(app, path=REPORT, usage_source=meter):
 
     async def report():
         while True:
-            snapshot = {name: aggregate(rows) for name, rows in traffic.items()}
+            start = time.monotonic()
+            try:
+                usage = await asyncio.to_thread(usage_source, app)
+            except Exception:  # noqa: BLE001 - never expose raw provider or database errors
+                usage = None
+            now = time.monotonic()
+            times = {key: [] for key in traffic}
+            snapshot = {
+                name: aggregate(
+                    rows, now=now, durations=times[name] if publisher else None
+                )
+                for name, rows in traffic.items()
+            }
             view = security.snapshot() if security_available else None
             snapshot["security"] = view
             guard = getattr(app.state, "monitor", None)
@@ -146,13 +161,18 @@ def attach(app, path=REPORT, usage_source=meter):
                         },
                     )
                 snapshot["protection"] = Protection.model_validate(guard.protection())
-            try:
-                usage = await asyncio.to_thread(usage_source, app)
-            except Exception:  # noqa: BLE001 - never expose raw provider or database errors
-                usage = None
-            with suppress(OSError):
-                await asyncio.to_thread(publish, path, snapshot, usage)
-            await asyncio.sleep(PUBLISH_INTERVAL)
+            if publisher is not None:
+                # Each export is disposable. A failed transfer cannot stall requests or
+                # cause a retry backlog. The reader detects silence via the worker TTL.
+                times["requests"] = sorted(row[1] for row in security.samples)
+                with suppress(Exception):
+                    await publisher.publish(int(time.time()), snapshot, usage, times)
+            else:
+                with suppress(OSError):
+                    await asyncio.to_thread(publish, path, snapshot, usage)
+            await asyncio.sleep(
+                max(0.01, PUBLISH_INTERVAL - (time.monotonic() - start))
+            )
 
     @asynccontextmanager
     async def lifespan(application):

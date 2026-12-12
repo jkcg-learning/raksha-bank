@@ -2,6 +2,7 @@
 
 import time
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 import test_bank
@@ -135,19 +136,28 @@ def test_signup_is_limited_per_session(bank: Any) -> None:
     assert 429 not in statuses[:2]
 
 
-def test_guest_chat_limit_is_per_session(bank: Any) -> None:
+def test_guest_chat_limit_is_per_session(bank: Any, monkeypatch: Any) -> None:
+    # Keep all 21 requests in one fixed minute even on a slow runner.
+    clock = Mock()
+    clock.time.return_value = int(time.time() // 60) * 60 + 59.9
+    monkeypatch.setattr(raksha_main, "time", clock)
     client, _, _ = bank
     headers = guest(client)
+    question = {"message": "How do I open an account?"}
     statuses = [
-        client.post("/api/chat", headers=headers, json={"message": "hello"}).status_code
-        for _ in range(21)
+        client.post("/api/chat", headers=headers, json=question).status_code for _ in range(21)
     ]
-    assert statuses[-1] == 429
-    assert 429 not in statuses[:20]
+    assert statuses == [200] * 20 + [429]
+    limited_session = dict(client.cookies)
     # A different visitor session still gets through.
     client.cookies.clear()
     other = guest(client)
-    assert client.post("/api/chat", headers=other, json={"message": "hi"}).status_code != 429
+    assert client.post("/api/chat", headers=other, json=question).status_code == 200
+    # The original visitor can chat again across the fixed-window boundary.
+    client.cookies.clear()
+    client.cookies.update(limited_session)
+    clock.time.return_value += 0.2
+    assert client.post("/api/chat", headers=headers, json=question).status_code == 200
 
 
 def test_limits_can_be_disabled(bank: Any, monkeypatch: Any) -> None:

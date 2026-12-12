@@ -2,6 +2,10 @@
 
 Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pull/11) added the working local environment, live API compatibility fixes, tests and containers. [Issue #3](https://github.com/jkcg-learning/raksha-bank/issues/3) remains open for full application acceptance.
 
+## Cloud monitoring
+
+The [operator handoff](../monitor/CLOUD.md) covers the Local and Cloud views. [Each teammate can run the viewer](../monitor/CLOUD.md#let-teammates-follow-the-hosted-bank) for public homepage and readiness checks without bank credentials. Private metrics, logs, traces and protection status require an observed API worker, a separate HTTPS collector and a laptop read credential. The default Railway startup leaves export disabled. Confirm coverage in the selected environment before interpreting a zero count.
+
 ## Railway chat recovery
 
 The deployed guest endpoint returned HTTP 503 with `chat_unconfigured` on a signup question. [Basic banking help](CHAT_SECURITY.md#banking-help-without-a-model-key) now handles common requests without a model key. The composer remains usable and `GET /api/session` distinguishes `chat_available` from `model_configured`. The [post-deployment check](DEPLOYMENT.md#post-deployment-guest-checks) now requests signup guidance as well as security status. Verify the public web and API together after release.
