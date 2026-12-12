@@ -21,3 +21,4 @@ docs
 .claude
 **/.venv
 **/*.tsbuildinfo
+.raksha-demo

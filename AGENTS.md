@@ -12,6 +12,8 @@ Stay inside the Raksha Bank workspace. Never read or mount host SSH keys, cloud 
 
 Run `make check`: Python lint/format/types/tests, frontend lint/types/tests/build, and document/secret checks. Use read-only original-user checks; mutation smoke tests use dedicated signup users, never original users during play. Do not claim an upstream operation succeeded until the master bank confirms it.
 
+The [Codex chat demo](docs/CHAT_SECURITY.md) is a trusted loopback-only simulation. Keep Codex CLI execution out of public deployments. Run `make codex-check` only for intentional live Codex verification on synthetic data. The dashboard shares in-memory aggregate signals with the protection loop. Never grant authority to snapshot files or model output.
+
 ## Boundaries
 
 - Browser code depends only on HTTP contracts in `contracts/`. API code owns persistence and token access. Keep modules acyclic.

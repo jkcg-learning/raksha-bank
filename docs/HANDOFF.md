@@ -2,6 +2,12 @@
 
 Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pull/11) added the working local environment, live API compatibility fixes, tests and containers. [Issue #3](https://github.com/jkcg-learning/raksha-bank/issues/3) remains open for full application acceptance.
 
+## Local chatbot and dashboard integration
+
+The [Codex demo](CHAT_SECURITY.md) runs with `make codex`. It includes a real CLI driver, synthetic bank and private observer. The operator view has 21 signal categories and shows scan freshness, interval, session pauses and stale review closures. Admin chat can prioritize active categories. Session pauses use database-backed counters, independently of model availability. The regular stack still uses Mistral and its billing hold continues. See [verification](VERIFICATION.md) for test scope.
+
+The [post-deployment guest check](DEPLOYMENT.md#post-deployment-guest-checks) needs the approved `RAKSHA_PUBLIC_ORIGIN` repository variable and a successful GitHub production deployment event or a manual run. The local rehearsal used an isolated API. Public verification remains pending.
+
 ## Get the latest work
 
 ```sh

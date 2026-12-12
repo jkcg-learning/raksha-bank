@@ -102,7 +102,7 @@ function telemetry(data){
   const panel=byId("usage");
   panel.replaceChildren();
   if(!usage){
-    panel.append(el("div","Unmeasured","value"),el("p",data.demo?"Scripted replies use no paid model calls.":"No recent application meter. Costs cannot be inferred from chat response times.","note"));
+    panel.append(el("div","Unmeasured","value"),el("p",data.codex?"Codex uses the operator’s ChatGPT plan. Usage is not measured here.":data.demo?"Scripted replies use no paid model calls.":"No recent application meter. Costs cannot be inferred from chat response times.","note"));
     return;
   }
   panel.append(el("div",euro(usage.reserved_eur)+" reserved","value"));
@@ -115,9 +115,31 @@ function telemetry(data){
   }
   panel.append(el("p",usage.calls+" attempts · Application estimate only. Check actual billing with the provider.","note"));
 }
+function protection(data){
+  const guard=data.telemetry?.protection;
+  const fresh=guard?.last_scan && data.at-guard.last_scan<=30 && guard.assessed && data.telemetry?.security;
+  const elevated=fresh && guard.interval<10;
+  const state=byId("guard-state");
+  state.textContent=!fresh?"Unverified":elevated?"Extra checks":"Monitoring";
+  state.className="pill "+(fresh && !elevated?"ok":"warning");
+  byId("guard-metrics").replaceChildren(...[
+    ["Last scan",guard?.last_scan?time(guard.last_scan):"—"],
+    ["Review interval",fresh?guard.interval+" s":"—"],
+    ["Session pauses",guard?.holds??"—"],
+    ["Stale reviews closed",guard?.closed_reviews??"—"]
+  ].map(([label,value])=>{
+    const card=el("div","");
+    card.append(el("small",label),el("strong",value));
+    return card;
+  }));
+  byId("guard-note").textContent=!fresh?"No recent protection report. Check that the local observer and API worker are running.":
+    (elevated?"Critical signals triggered more frequent review checks. ":"")+
+    (guard.pauses_enabled?"Only repeated violations in a verified session can pause its payments. ":"New automatic session pauses are disabled. ")+
+    "Totals since API startup.";
+}
 function paint(data){
   byId("body").hidden=false;
-  byId("mode").textContent=data.demo?"Scripted demo":"Configured target";
+  byId("mode").textContent=data.codex?"Codex demo":data.demo?"Scripted demo":"Configured target";
   byId("mode").className=data.demo?"demo":"";
   byId("stamp").textContent="Updated "+time(data.at);
   byId("frequency").textContent="Every "+data.interval+" s";
@@ -133,10 +155,11 @@ function paint(data){
   const notice=byId("notice");
   notice.className=failed.length?"bad":alerts.length?"warn":pending?"":"ok";
   notice.textContent=alerts.length?alerts.join("  ·  "):pending?"Checks in progress…":
-    data.demo?"Simulation running · Synthetic bank and scripted chat responses.":data.rounds?
+    data.codex?"Local Codex · Simulated bank · Automatic chat probes off.":data.demo?"Simulation running · Synthetic bank and scripted chat responses.":data.rounds?
     "All measured checks passed.":"Public checks passed. Guest chat evaluation is off.";
   data.services.forEach(item=>probeRow(item,"services"));
   data.chat.forEach(item=>probeRow(item,"cases"));
+  protection(data);
   security(data);
   const results=data.chat.filter(c=>c.at);
   byId("score").textContent=results.length?data.chat.filter(c=>c.state==="ok").length+" / 4 passed":"Not evaluated";
@@ -249,7 +272,7 @@ function security(data){
       byId("filter").add(new Option(item.name,item.id));
     }
     const box=explain("signals",item.id,item.name,item.description,item.action,true);
-    const label={ok:stats?.requests?"No matches":"Idle",warning:"Review",failed:"Alert",unmeasured:"No data",info:"Applied"};
+    const label={ok:stats?.requests?"No matches":"Idle",warning:"Review",failed:"Alert",unmeasured:"No data",info:item.id==="draft"?"Recorded":"Applied"};
     readout(box,item.count??"—",item.state,item.state==="ok" && item.count ? "Below threshold" : label[item.state]);
   }
   const failureRate=stats?.requests?(100*stats.failures/stats.requests).toFixed(1)+"%":"—";

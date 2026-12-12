@@ -12,3 +12,38 @@
 @media(max-width:900px){.overview-grid,.overview-bottom{grid-template-columns:1fr}.quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.quick-actions>.eyebrow,.quick-actions>h3{grid-column:span 2}.quick-actions>button:last-child{grid-column:span 2}.assistant-card{min-height:210px}.assistant-card h3>br{display:none}.two-column,.admin-columns{grid-template-columns:1fr}.soft-panel{display:none}.page-heading h1{font-size:25px}.today{display:none}.workspace-top{font-size:7px}.advisor-selector{flex-wrap:wrap}.client-select{width:100%}.hero h1{font-size:51px;letter-spacing:-3px}.hero-art{height:400px}.bank-card{width:265px;height:180px;padding:20px}.bank-card>p{font-size:8px}.card-chip{margin-top:12px}.floating-note{font-size:9px;padding:12px;top:45px}.floating-note strong{font-size:10px}.orbit-one{width:250px;height:250px}.orbit-two{width:320px;height:320px}.orbit-three{width:370px;height:370px}.art-caption{left:35px;bottom:35px;font-size:7px}.floating-leaf{right:13px;bottom:47px;width:52px;height:52px}.hero-copy>p{font-size:13px}.feature-strip>div{padding:0 20px}.feature-strip h3{font-size:15px}.feature-strip p{font-size:11px}.feature-number{right:20px}.auth-layout{grid-template-columns:1fr}.auth-story{display:none}.auth-form-inner{margin-top:45px}.auth-form{max-width:600px;width:100%;margin:auto;padding-bottom:80px}}
 @media(max-width:680px){.mobile-only{display:flex}.sidebar{transform:translateX(-100%);transition:transform .2s;width:245px}.sidebar.visible{transform:translateX(0)}.sidebar-shade{position:fixed;inset:0;background:#123d3440;z-index:19}.workspace{margin-left:0;width:100%}.workspace-top{height:65px;padding:0 18px;gap:12px}.workspace-top>span{flex:1;font-size:7px;letter-spacing:.6px}.workspace-top>span strong{font-size:9px}.top-separator{margin:0 7px}.workspace-top>div{gap:10px}.top-avatar{display:none}.connected{font-size:8px}.workspace-content{padding:27px 18px 15px}.page-heading{margin-bottom:24px;gap:10px}.page-heading h1{font-size:25px}.page-heading>button{padding:10px;min-width:36px;font-size:0;gap:0}.page-heading .eyebrow{font-size:7px}.page-heading p{font-size:10px}.balance-card{min-height:262px}.balance-card h2{font-size:43px}.balance-iban{font-size:10px}.overview-grid,.overview-bottom{gap:17px}.overview-bottom{margin-top:17px}.quick-actions{display:block}.quick-actions>button{padding:12px 0}.quick-actions small{font-size:10px}.quick-actions strong{font-size:12px}.panel{padding:21px}.form-panel>h2{font-size:30px}.workspace-footer{padding-bottom:65px;font-size:7px}.workspace-footer>span:last-child{display:none}.stats-line{gap:12px}.stats-line>div{padding:14px;gap:9px}.stats-line .round-icon{width:32px;height:32px}.stats-line strong{font-size:12px}.stats-line small{font-size:8px}.client-grid{gap:12px}.client-card{padding:17px}.client-card>strong{font-size:11px}.client-card>small{font-size:9px}.landing-header{padding:22px;gap:10px}.landing-header .brand{font-size:24px}.landing-header .brand-bank{font-size:12px}.landing-header nav{display:none}.landing-header>div{gap:17px}.landing-header .text-button{font-size:11px}.landing-header .button{font-size:10px;padding:10px 14px;min-height:36px}.hero{display:flex;flex-direction:column;gap:0;padding:40px 24px 15px;min-height:0;overflow:hidden}.hero-copy{width:100%}.hero h1{font-size:62px;letter-spacing:-3px;margin:22px 0}.hero-copy>.eyebrow{font-size:8px;letter-spacing:1.2px}.hero-copy>p{font-size:14px}.hero-actions{margin-top:26px;gap:20px}.hero-actions>.button{font-size:12px}.hero-note{font-size:9px;margin-top:27px}.hero-art{width:100%;height:390px;margin-top:18px}.bank-card{width:285px;height:190px}.floating-note{right:6px;top:34px}.art-caption{bottom:25px}.floating-leaf{bottom:43px}.feature-strip{grid-template-columns:1fr;margin:0 24px;padding:10px 0}.feature-strip>div{padding:27px 0 27px 60px;border-right:0;border-bottom:1px solid var(--line)}.feature-strip .round-icon{position:absolute;left:0;top:26px;width:40px;height:40px}.feature-strip h3{font-size:17px;margin-bottom:9px}.feature-strip p{max-width:100%;padding-right:10px;font-size:12px}.feature-number{right:0;top:30px;font-size:9px}.landing-bottom{padding:55px 20px}.landing-bottom h2{font-size:45px}.landing-bottom .eyebrow{font-size:8px}.landing-footer{margin:0 24px;flex-wrap:wrap;gap:19px;padding-bottom:100px}.landing-footer .brand{width:100%;font-size:22px}.landing-footer>span{font-size:8px}.auth-form{padding:25px 23px 95px}.auth-form-inner{margin-top:45px}.auth-form h2{font-size:31px}.auth-form .form-grid{grid-template-columns:1fr;gap:0}.chat-toggle{right:18px;bottom:18px;min-height:45px;border-radius:12px;font-size:10px}.chat-panel{right:12px;bottom:79px;width:calc(100% - 24px);max-width:400px;height:560px;max-height:calc(100dvh - 100px)}.chat-messages{padding:17px 14px}.chat-bubble{font-size:12px}.chat-compose input{font-size:12px}.advisor-selector{padding:15px}.advisor-selector>div{min-width:150px}.form-grid{grid-template-columns:1fr}.form-panel .form-grid{gap:0}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;transition:none!important}}
+
+/* Banking assistant */
+.demo-notice { padding: 8px 16px; text-align: center; background: #193e36; color: #f5f8ee; font-size: 12px; }
+.assistant-card p { color: #46623a; font-size: 13px; line-height: 1.55; margin: 0 0 18px; }
+.chat-panel { width: min(420px, calc(100% - 24px)); height: 640px; }
+.chat-panel header strong { font-size: 16px; }
+.chat-panel header small, .chat-footer { color: #52644d; font-size: 11px; }
+.chat-footer { padding-inline: 12px; }
+.chat-messages { min-height: 0; }
+.chat-bubble { line-height: 1.55; font-size: 14px; }
+.chat-bubble.assistant.warning { background: #fff5df; border: 1px solid #deb467; color: #684011; }
+.chat-signal, .chat-source { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.chat-source { font-weight: 600; font-size: 12px; }
+.chat-review { background: white; margin: 12px 0 0; padding: 12px; border-radius: 9px; color: #173c32; }
+.chat-review dt { color: #577162; font-size: 11px; }
+.chat-review dd { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
+.chat-review dd + dt { margin-top: 6px; }
+.chat-review dd:last-child { font-size: 19px; }
+.chat-bubble:has(.chat-review) { width: 100%; max-width: 100%; }
+.chat-bubble .chat-confirm { margin: 12px 0 0; }
+.chat-confirm .button { flex: 1; font-size: 13px; min-height: 40px; }
+.chat-compose input { font-size: 14px; flex: 1; min-width: 0; }
+.chat-prompts { padding: 0; }
+.chat-prompts > button { color: #245943; font-size: 13px; line-height: 1.45; gap: 12px; padding: 11px 12px; }
+.chat-prompts > button:hover { background: #f6f9ee; }
+.chat-prompts svg { flex-shrink: 0; }
+@media (max-width: 680px) {
+  .chat-compose input { font-size: 16px; }
+  .chat-panel { height: calc(100dvh - 92px); max-height: 760px; }
+  .chat-panel > header { padding: 12px; }
+}
+
+.security-activity { margin-bottom: 16px; padding: 18px 22px; font-size: 13px; line-height: 1.7; }
+.security-activity h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.security-activity summary { cursor: pointer; color: #245943; font-weight: 600; }
