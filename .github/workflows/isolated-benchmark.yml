@@ -1,0 +1,27 @@
+name: Isolated synthetic model comparison
+on:
+  push:
+    branches: [qa/benchmark-five]
+permissions:
+  contents: read
+concurrency: isolated-benchmark-five
+jobs:
+  compare:
+    if: github.repository == 'jkcg-learning/raksha-bank' && github.event.created && github.run_attempt == 1 && github.event.head_commit.message == 'QA isolated five-model comparison'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PYTHONPATH: backend:backend/tests:e2e:benchmark
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements.lock -r e2e/requirements.txt
+      - run: python benchmark/run.py
+      - name: Synthetic comparison under a non-renewing key limit
+        env:
+          OPENROUTER_BENCHMARK_API_KEY: ${{ secrets.OPENROUTER_BENCHMARK_API_KEY }}
+        run: python benchmark/run.py --live
