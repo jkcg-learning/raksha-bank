@@ -30,10 +30,15 @@ export default defineRailway(() => {
       SECURE_COOKIES: "true",
       ALLOWED_ORIGINS: "https://${{raksha-bank.RAILWAY_PUBLIC_DOMAIN}}",
       RATE_LIMITS_ENABLED: "true",
+      // Owner decision 2026-12-12: production chat goes through OpenRouter (routed to Mistral).
+      LLM_PROVIDER: "openrouter",
+      OPENROUTER_MODEL: "mistralai/mistral-small-2603",
+      OPENROUTER_ENDPOINT: "https://openrouter.ai/api/v1/chat/completions",
       // Secrets: set once with `railway variables --service api --set ...`, never committed.
       TOKEN_ENCRYPTION_KEY: preserve(),
       MASTER_SYSTEM_TOKEN: preserve(),
       MISTRAL_API_KEY: preserve(),
+      OPENROUTER_API_KEY: preserve(),
       OPENROUTER_API_KEY: preserve(),
       LLM_PROVIDER: preserve(),
       OPENROUTER_ENDPOINT: preserve(),

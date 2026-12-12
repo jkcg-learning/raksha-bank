@@ -97,7 +97,7 @@ Visit [the local app](http://127.0.0.1:5173/). Vite proxies `/healthz` and `/api
 
 ### Optional OpenRouter chat
 
-Direct Mistral remains the default. After approval, set `LLM_PROVIDER=openrouter`
+Production (Railway) uses OpenRouter; see [DEPLOYMENT.md](DEPLOYMENT.md). Locally, direct Mistral stays the code default. Set `LLM_PROVIDER=openrouter`
 with `OPENROUTER_MODEL=mistralai/mistral-small-2603` and
 `OPENROUTER_ENDPOINT=https://openrouter.ai/api/v1/chat/completions`.
 Routing is restricted to Mistral. Create a dedicated, spend-limited key and

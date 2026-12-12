@@ -22,7 +22,7 @@ Settings live on the Railway services, never in Git:
   ```sh
   railway variable set TOKEN_ENCRYPTION_KEY --stdin --service api --skip-deploys   # set; never rotate during play
   railway variable set MASTER_SYSTEM_TOKEN --stdin --service api --skip-deploys
-  railway variable set MISTRAL_API_KEY --stdin --service api
+  railway variable set OPENROUTER_API_KEY --stdin --service api   # production chat provider
   ```
 
   `.railway/railway.ts` marks them `preserve()`, so applying the config never overwrites them. Changing `TOKEN_ENCRYPTION_KEY` makes every stored user token unreadable.
@@ -33,7 +33,7 @@ Settings live on the Railway services, never in Git:
 ### Current state (2026-12-12, 12:20)
 
 - Both services run the latest `main`. The 12 original users are imported, and their logins were verified for client, premium, advisor and admin. `BOOTSTRAP_JSON` has been deleted.
-- `MASTER_SYSTEM_TOKEN` is set, so signup works. `MISTRAL_API_KEY` is **not set**, so chat answers with the deterministic fallback.
+- `MASTER_SYSTEM_TOKEN` is set, so signup works. Production chat uses OpenRouter (`LLM_PROVIDER=openrouter`). Until `OPENROUTER_API_KEY` is set, chat answers with the deterministic fallback.
 - Per-IP limits are verified behind Railway: in a 70-request burst with spoofed `X-Forwarded-For`, 10 requests got 429.
 
 ### If a merge does not deploy
