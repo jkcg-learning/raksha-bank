@@ -15,7 +15,7 @@ The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day chec
 
 ## Deployment (Railway)
 
-**Live:** https://raksha-bank-production.up.railway.app. This is the address registered for the game, and the only public endpoint.
+**Live:** https://raksha-bank-production.up.railway.app. This is the address registered for the game. The [team overview](monitor/CLOUD.md#shared-team-overview) has a separate origin and requires a time-limited link.
 
 ### Architecture
 
@@ -29,7 +29,8 @@ flowchart LR
     WEB["raksha-bank (web)<br/>nginx + React build<br/>port 8080 - public"]
     API["api<br/>FastAPI / uvicorn<br/>api.railway.internal:8000<br/>private only"]
     DB[("Postgres<br/>users, encrypted tokens,<br/>sessions, drafts, rate limits")]
-    COL["collector<br/>security telemetry<br/>collector.railway.internal:8443<br/>private, mTLS"]
+    COL["collector<br/>security telemetry<br/>collector.railway.internal:8443<br/>private TLS"]
+    TEAM["team-overview<br/>read-only aggregates"]
   end
   MB["Organizer master bank<br/>bank.kyber.vc"]
   OR["OpenRouter<br/>to Mistral model"]
@@ -41,7 +42,8 @@ flowchart LR
   API -->|"per-user token<br/>(decrypted in memory)"| MB
   API -->|"chat intents only<br/>(no tokens)"| OR
   API -.->|"signals"| COL
-  GH -.->|"merge to main deploys<br/>web + api + collector"| Railway
+  TEAM -->|"read over private HTTPS"| COL
+  GH -.->|"merge to main deploys<br/>web + api + collector + team view"| Railway
 ```
 
 ### Services
@@ -51,7 +53,8 @@ flowchart LR
 | `raksha-bank` | `frontend/Dockerfile` | **Public**, port 8080 | Serves the React app and proxies `/api/*` to the API. Sets security headers. |
 | `api` | `backend/Dockerfile` | Private, `api.railway.internal:8000` | Handles authentication, roles, payments and chat. It is the only holder of user tokens. The pre-deploy step runs the optional user import. |
 | `Postgres` | Railway PostgreSQL | Private, no public endpoint | Stores password hashes, Fernet-encrypted master-bank tokens, sessions, payment drafts and rate-limit windows. |
-| `collector` | `monitor/Dockerfile` | Private, mTLS on `:8443` | Collects security telemetry for the team dashboard. See [monitor/CLOUD.md](monitor/CLOUD.md). |
+| `collector` | `monitor/Dockerfile` | Private, TLS on `:8443` | Receives authenticated security telemetry. See [monitor/CLOUD.md](monitor/CLOUD.md). |
+| `team-overview` | `monitor/Team.Dockerfile` | Separate HTTPS origin, port 8080 | Shows five-minute totals to holders of a 24-hour team link. |
 
 All services run in `europe-west4-drams3a`. They are defined as code in [.railway/railway.ts](.railway/railway.ts).
 
@@ -88,7 +91,7 @@ railway link                                  # project vigilant-wonder, environ
 (cd .railway && npm ci --ignore-scripts)      # SDK for the infrastructure file
 
 # status and logs
-railway service list                          # all four services should be Online
+railway service list                          # check all five services
 railway deployment list --service api         # latest deploys and their commit
 railway logs --service api                    # API logs (access logs are off by design)
 railway logs --service raksha-bank --http     # edge HTTP log: path, status, client IP

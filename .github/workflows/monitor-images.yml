@@ -33,6 +33,19 @@ jobs:
         run: |
           docker build --target production -f backend/Dockerfile -t raksha-api-test .
           docker build -f monitor/Dockerfile -t raksha-collector-test .
+          docker build -f monitor/Team.Dockerfile -t raksha-team-test .
+          docker run --rm --network none -i raksha-team-test python - <<'PY'
+          import importlib.util, os, secrets
+          from monitor.team import create_team
+          os.environ.update(
+              MONITOR_BANK_ORIGIN="https://bank.invalid",
+              MONITOR_COLLECTOR_URL="https://collector.invalid",
+              MONITOR_READ_TOKEN=secrets.token_urlsafe(32),
+          )
+          assert importlib.util.find_spec("raksha") is None
+          assert importlib.util.find_spec("monitor.agent") is None
+          assert {r.path for r in create_team().routes} == {"/healthz", "/overview", "/{asset:path}"}
+          PY
           docker run --rm --network none -i raksha-api-test python - <<'PY'
           import os, secrets
           from cryptography.fernet import Fernet
