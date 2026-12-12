@@ -1,0 +1,41 @@
+"""Load and validate private runtime configuration."""
+
+from functools import lru_cache
+
+from cryptography.fernet import Fernet
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Hold server-only settings loaded from environment or the project env file."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    database_url: str = "postgresql+psycopg://raksha:raksha-local@localhost:5432/raksha"
+    token_encryption_key: SecretStr
+    master_bank_url: str = "https://bank.kyber.vc"
+    master_system_token: SecretStr = SecretStr("")
+    allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    secure_cookies: bool = False
+    mistral_api_key: SecretStr = SecretStr("")
+    mistral_model: str = "mistral-small-latest"
+    mistral_budget_eur: float = Field(default=10, ge=0, le=10)
+    mistral_call_reserve_eur: float = Field(default=0.005, ge=0.005)
+    bootstrap_file: str = "private/bootstrap.json"
+
+    def cipher(self) -> Fernet:
+        """Build the authenticated cipher, failing immediately for an invalid key."""
+        return Fernet(self.token_encryption_key.get_secret_value().encode())
+
+    @property
+    def origins(self) -> set[str]:
+        """Return the explicitly allowed website origins."""
+        return {value.strip().rstrip("/") for value in self.allowed_origins.split(",")}
+
+
+@lru_cache
+def settings() -> Settings:
+    """Return validated process settings."""
+    result = Settings()  # type: ignore[call-arg]
+    result.cipher()
+    return result
