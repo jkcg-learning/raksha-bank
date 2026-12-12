@@ -41,6 +41,11 @@ jobs:
           python -m playwright install --with-deps --only-shell chromium
       - name: Exercise guest, client, signup and advisor journeys
         run: PYTHONPATH=backend python e2e/acceptance.py
+      - name: Check digital and scanned PDF invoices locally
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra util-linux
+          PYTHONPATH=backend python e2e/pdf_check.py
       - name: Repeat the journeys with no model or provider key
         run: PYTHONPATH=backend python e2e/acceptance.py --no-model
       - name: Check operator monitor and scripted chat evaluation

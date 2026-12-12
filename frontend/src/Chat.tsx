@@ -1,5 +1,6 @@
+import { readInvoice } from './invoiceFile';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowUpRight, Check, LoaderCircle, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Check, LoaderCircle, Paperclip, ShieldAlert, Sparkles, X } from 'lucide-react';
 import type { ChatResponse, User } from '../../contracts/api';
 import { api, money } from './api';
 
@@ -70,8 +71,36 @@ export default function Chat({ user, target, demo, modelConfigured, open, onOpen
     return () => window.clearTimeout(timeout);
   }, [pending]);
 
+  const picker = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<{label: string; content: string}>();
+
+  async function attach(file: File) {
+    if (!canBank || pending || busy) return;
+    setBusy(true);
+    try {
+      const content = await readInvoice(file, target);
+      setPreview({ label: file.name.slice(0, 200), content });
+    } catch (e) {
+      setMessages(old => [...old, {role: 'error', text: (e as Error).message}]);
+    } finally { setBusy(false); }
+  }
+
+  async function saveInvoice() {
+    if (!preview || !canBank || busy || pending) return;
+    setBusy(true);
+    try {
+      await api('/documents', 'POST', {...preview, target_id: target ?? null});
+      setPreview(undefined);
+      setMessages(old => [...old, {role: 'assistant', text: 'Invoice text saved in Documents. Ask “Check my latest invoice” to review it. No payment has been sent.'}]);
+      onRefresh();
+    } catch (e) {
+      setPreview(undefined);
+      setMessages(old => [...old, {role: 'error', text: (e as Error).message}]);
+    } finally { setBusy(false); }
+  }
+
   async function send(text: string) {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || preview) return;
     setMessage('');
     setBusy(true);
     setPending(undefined);
@@ -98,7 +127,16 @@ export default function Chat({ user, target, demo, modelConfigured, open, onOpen
         <div><strong>Ask Raksha</strong><small>{demo ? 'Local demo · Simulated funds' : modelConfigured ? 'Your banking assistant' : 'Basic banking help'}</small></div>
         <button className="icon-button" onClick={() => onOpen(false)} aria-label="Close chatbot"><X size={20} /></button>
       </header>
-      <div className="chat-messages" role="log" aria-live="polite">
+      {preview ? <div className="chat-messages">
+        <h3>Review invoice text</h3>
+        <bdi>{preview.label}</bdi>
+        <p>Scans can contain errors. Compare the IBAN and amount with the original. Only this text will be saved in Documents.</p>
+        <pre className="invoice-preview">{preview.content}</pre>
+        <div className="chat-confirm">
+          <button className="button secondary" disabled={busy} onClick={() => setPreview(undefined)}>Discard</button>
+          <button className="button primary" disabled={busy} onClick={saveInvoice}>Save invoice text</button>
+        </div>
+      </div> : <div className="chat-messages" role="log" aria-live="polite">
         <div className="chat-bubble assistant">
           {canBank ? 'I can check an invoice without preparing a payment, show your balance or help you pay a supplier.'
             : 'Ask about our services or describe a suspicious request. Leave out personal information and login codes.'}
@@ -119,13 +157,22 @@ export default function Chat({ user, target, demo, modelConfigured, open, onOpen
         </div>)}
         {busy && <div className="chat-bubble assistant thinking"><LoaderCircle className="spin" size={16} /> Checking…</div>}
         <div ref={end} />
-      </div>
-      <form className="chat-compose" onSubmit={e => { e.preventDefault(); send(message); }}>
+      </div>}
+      {!preview && <form className="chat-compose" onSubmit={e => { e.preventDefault(); send(message); }}>
+        {canBank && !pending && <>
+          <input hidden ref={picker} type="file" accept=".pdf,application/pdf,.txt,text/plain" aria-label="Invoice file"
+            onChange={e => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void attach(file);
+            }} />
+          <button type="button" disabled={busy} title="Attach invoice (PDF or TXT, up to 2 MiB)" aria-label="Attach invoice" onClick={() => picker.current?.click()}><Paperclip size={17} /></button>
+        </>}
         <input ref={field} aria-label="Message Raksha" value={message} onChange={e => setMessage(e.target.value)}
           placeholder={pending ? 'Confirm or cancel this payment' : 'Ask a banking question…'} maxLength={4000}
           autoComplete="off" disabled={busy} />
         <button aria-label="Send message" disabled={busy || !message.trim()}><ArrowUp size={17} /></button>
-      </form>
+      </form>}
       <p className="chat-footer">{pending ? 'Check the IBAN separately. A new request closes this review.' : 'Never share a password or verification code.'}</p>
     </aside>}
     <button className={open ? 'chat-toggle chat-toggle-open' : 'chat-toggle'} onClick={() => onOpen(!open)}

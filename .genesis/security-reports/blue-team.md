@@ -12,6 +12,8 @@ The [chat and protection guide](../../docs/CHAT_SECURITY.md) covers working-tree
 - **#24 and #26, partial.** The Codex demo bounds concurrent inference and runs separately from Mistral. Duplicate, balance-share and urgency warnings are advisory. Fair-use budgets, payment caps and further step-up rules remain outside this change.
 - **#30 and #31, partial.** Invoice drafts include server-selected document metadata. The bank masks supported payment and contact patterns before classification and rejects model-supplied payment fields. Offline tests cover invalid model responses, unsafe requests, review-only checks, embedded document instructions and translation fallback. Free text can still contain personal information. Use synthetic data with the local demo.
 
+- **#48, local PDF preview.** Authorized users can preview invoice text before saving. Poppler and Tesseract run with resource limits and a minimal environment. This is process isolation only, without a separate container per file. Embedded text can differ from the visible page and OCR may misread digits. Compare the original with both the preview and payment review. No PDF bytes are sent to the ledger or language model.
+
 ## 1. Scope, date, method, limits
 
 - **Date:** 2026-12-12

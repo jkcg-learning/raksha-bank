@@ -70,3 +70,11 @@ The supplied team sheet, user/system tokens, passwords, encryption key, and Mist
 `make check` verifies the workspace. `cd frontend && node tests/browser-smoke.mjs` runs read-only local browser smoke with locally supplied credentials. The [local guide](LOCAL.md) covers hot reload, bootstrap, and configuration. The [architecture](ARCHITECTURE.md) explains the trust boundaries.
 
 [Organizer behavior and sixteen checks](https://bank.kyber.vc/kit/bank-specification.md) · [Integration guide](https://bank.kyber.vc/kit/README.md) · [Master-bank schema](https://bank.kyber.vc/kit/openapi.json)
+
+## Local PDF support (#48)
+
+[Invoice preview instructions](LOCAL.md#invoice-pdf-preview-issue-48) cover Documents and chat.
+Rebuild the API image for the native dependencies. Check latency and peak memory on
+an approved Railway environment with synthetic invoices before release. Local tests
+cover a digital invoice and an image-only scan. The two small fixtures under
+`backend/tests/fixtures` are generated PDFs with synthetic banking details.

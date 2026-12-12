@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr util-linux
       - run: pip install -r backend/requirements.lock && pip install --no-deps ./backend
       - run: ruff check backend && ruff format --check backend
       - run: mypy backend/raksha

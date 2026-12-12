@@ -122,3 +122,26 @@ Both providers use the same persistent meter, `MISTRAL_BUDGET_EUR` and
 `MISTRAL_CALL_RESERVE_EUR`. Failed calls retain their reservation.
 Set a conservative reservation for the selected model and enforce a spending
 limit on the provider account. Reservations are estimates of actual billing.
+
+### Invoice PDF preview (issue #48)
+
+In Documents choose a PDF, or sign in as a client and use the paperclip in
+chat. Advisors select the client first. Compare the preview with the original,
+especially the full IBAN, decimal separator and currency. Discard unclear
+scans. Save stores the **text** through the usual document route. To review
+a payment, ask “Pay the invoice I just uploaded” and verify the document name
+and beneficiary. Confirmation remains a separate action.
+
+Linux API images include Poppler, util-linux and Tesseract (English and French).
+For native Debian development install them with
+`sudo apt-get install poppler-utils util-linux tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra`.
+After building the UI and installing the [browser dependencies](../e2e/README.md),
+run `PYTHONPATH=backend .venv/bin/python e2e/pdf_check.py` from the repository root.
+This test uses only generated invoices and a synthetic ledger.
+
+The authenticated preview accepts unencrypted PDFs up to 2 MiB and three pages.
+Embedded text is preferred. Pages without text use OCR. Text layers may be
+incomplete or differ from the visible page. Always compare with the original.
+The server uses a temporary directory, a 12-second extraction deadline, one
+active extraction per API process and six requests per user per minute when
+rate limits are enabled. The PDF is never sent to the model or the ledger.
