@@ -30,6 +30,22 @@ Settings live on the Railway services, never in Git:
 - nginx resolves the API over IPv4 only (`ipv6=off`). The private DNS also returns AAAA records, and connections to them were refused.
 - All venue participants may share one public IP. Per-IP limits (login 60, chat 60 per minute) apply to everyone behind that address. If legitimate users or organizer checks hit 429, raise or disable the IP buckets first; the per-user, per-session and per-username buckets stay precise.
 
+### Current state (2026-12-12, 12:20)
+
+- Both services run the latest `main`. The 12 original users are imported, and their logins were verified for client, premium, advisor and admin. `BOOTSTRAP_JSON` has been deleted.
+- `MASTER_SYSTEM_TOKEN` is set, so signup works. `MISTRAL_API_KEY` is **not set**, so chat answers with the deterministic fallback.
+- Per-IP limits are verified behind Railway: in a 70-request burst with spoofed `X-Forwarded-For`, 10 requests got 429.
+
+### If a merge does not deploy
+
+Railway waits for GitHub CI on `main`. If no new deployment appears about 2 minutes after CI is green, re-trigger the latest `main`:
+
+```sh
+railway service source connect --repo jkcg-learning/raksha-bank --branch main --service api
+railway service source connect --repo jkcg-learning/raksha-bank --branch main --service raksha-bank
+railway deployment list --service api      # confirm the new commit reaches SUCCESS
+```
+
 ### Change infrastructure
 
 ```sh
