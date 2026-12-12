@@ -14,6 +14,20 @@ The approved [Railway origin](../docs/DEPLOYMENT.md) can be checked without cred
 
 Select **Local** or **Cloud** above the status banner. Both checks run in the background. **Public checks only** means the monitor only calls the public homepage and readiness endpoint for that bank. It cannot see security events, model usage or protection scans. No internal measurements are copied between views. Remove `--public-only` only after configuring the private reader.
 
+## Let teammates follow the hosted bank
+
+Each teammate can run the viewer from the repository root with Python 3.12+ and the [monitor dependencies](README.md#preview-with-no-game-credentials). Only the Python environment and locked Python requirements are needed for cloud viewing. No local bank, model, Node build or bank credentials are required.
+
+```sh
+.venv/bin/python -m monitor --cloud https://raksha-bank-production.up.railway.app --public-only
+```
+
+Open [Cloud on this computer](http://127.0.0.1:8765/?environment=cloud). Each copy checks the site independently about every 30 seconds. **Service response** appears first in this mode. The **Last public check** time applies to those probes. **No data** for a security signal means it has no measurements.
+
+The browser refreshes every three seconds. Closing the tab leaves the process running. Sleeping the laptop or stopping the command stops that viewer and its probes. Keep the loopback port private. Sharing its URL only points colleagues at their own machines.
+
+For a shared view of internal activity, complete the [activation handoff](#activation-handoff) once. Give authorized operators private network access and configure only the reader settings on their machines. Run the same command without `--public-only`. They will read the same worker snapshots. Their probe histories and alert transitions remain local. The collector can receive updates while all laptops are offline. It cannot backfill a durable per-request history.
+
 ## Configuration by process
 
 | Setting | API worker | Private collector | Operator laptop |

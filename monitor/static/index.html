@@ -28,7 +28,7 @@
     </nav>
     <div class="source"><small>Bank origin</small><strong id="bank-origin"></strong></div>
     <div class="source"><small>Telemetry</small><span id="connection-state" role="status"></span></div>
-    <div class="source"><small>Last snapshot</small><strong id="last-seen"></strong></div>
+    <div class="source"><small id="seen-label">Last snapshot</small><strong id="last-seen"></strong></div>
     <details id="workers" hidden>
       <summary>Reporting API workers <span class="ms" id="worker-count"></span></summary>
       <div class="explain">
@@ -71,13 +71,13 @@
         <p class="note">Elapsed time from request start. Spans can overlap. Includes up to 12 completed operations inside the API worker.</p>
       </div>
     </section>
-    <div class="grid">
-      <section>
+    <div class="grid" id="panels">
+      <section id="service-panel">
         <div class="section-title"><h2>Service response</h2><small id="frequency"></small></div>
         <div id="services"></div>
         <p class="note">HTTP response time · Last 30 samples · 10 s deadline</p>
       </section>
-      <section>
+      <section id="guest-panel">
         <div class="section-title"><h2>Guest chat</h2><b id="score"></b></div>
         <div id="cases"></div>
         <p class="note" id="rounds"></p>

@@ -4,7 +4,7 @@ Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pul
 
 ## Cloud monitoring
 
-The [operator handoff](../monitor/CLOUD.md) covers the Local and Cloud views. Public homepage and readiness checks need no bank credentials. Private metrics, logs, traces and protection status require an observed API worker, a separate HTTPS collector and a laptop read credential. The default Railway startup leaves export disabled. Confirm coverage in the selected environment before interpreting a zero count.
+The [operator handoff](../monitor/CLOUD.md) covers the Local and Cloud views. [Each teammate can run the viewer](../monitor/CLOUD.md#let-teammates-follow-the-hosted-bank) for public homepage and readiness checks without bank credentials. Private metrics, logs, traces and protection status require an observed API worker, a separate HTTPS collector and a laptop read credential. The default Railway startup leaves export disabled. Confirm coverage in the selected environment before interpreting a zero count.
 
 ## Railway chat recovery
 

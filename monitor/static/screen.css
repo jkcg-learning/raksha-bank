@@ -27,6 +27,7 @@ section{padding:21px 24px;border:1px solid var(--line);border-radius:16px;backgr
 #notice.bad{color:var(--red);background:#ffebe5;border-color:#edbcae}
 .grid{display:grid;grid-template-columns:1.13fr 1fr;gap:18px}
 .grid section{min-width:0}
+#body > #service-panel{margin-bottom:18px}
 .section-title{margin-bottom:13px}
 .row{border-top:1px solid var(--line);min-height:48px;gap:10px}
 .row strong{font-weight:550}

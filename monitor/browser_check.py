@@ -167,7 +167,30 @@ def main():
                 expect(page.locator("#connection-state")).to_have_text("Disconnected")
                 expect(page.locator("button.entry")).to_have_count(0)
                 expect(page.locator("#help-login .pill")).to_have_text("No data")
+                public = Agent("https://bank.invalid")
+                for name in ("Homepage", "API & database"):
+                    public.record(
+                        name, {"at": int(time.time()), "ms": 80, "reason": None}
+                    )
+                page.route(
+                    "**/status?environment=cloud",
+                    lambda route: route.fulfill(
+                        json={**public.snapshot(), "environments": ["local", "cloud"]}
+                    ),
+                )
+                page.reload()
+                expect(page.locator("#connection-state")).to_have_text(
+                    "Public checks only"
+                )
+                expect(page.locator("#body > #service-panel .ok")).to_have_count(2)
+                expect(page.locator("#signals .unmeasured")).to_have_count(21)
+                expect(page.locator("#guest-panel")).to_be_hidden()
+                expect(page.locator("#seen-label")).to_have_text("Last public check")
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth <= window.innerWidth"
+                )
                 page.locator("#local-view").click()
+                expect(page.locator("#panels #service-panel")).to_be_visible()
                 expect(page.locator("#score")).to_have_text("4 / 4 passed")
                 expect(page.locator("#help-boundary .pill")).to_have_text("Review")
                 assert not errors

@@ -134,7 +134,14 @@ function connection(data){
   const status=byId("connection-state");
   status.className="pill "+(state==="online"?"ok":state==="partial"?"warning":["off","connecting"].includes(state)?"":"failed");
   status.textContent=labels[state];
-  byId("last-seen").textContent=last_seen?time(last_seen):"—";
+  const publicOnly=cloud && !data.observing && !data.rounds;
+  const seen=publicOnly?Math.max(...data.services.map(item=>item.at||0)):last_seen;
+  byId("seen-label").textContent=publicOnly?"Last public check":"Last snapshot";
+  byId("last-seen").textContent=seen?time(seen):"—";
+  const servicePanel=byId("service-panel");
+  const destination=byId(publicOnly?"body":"panels");
+  if(servicePanel.parentElement!==destination) destination.prepend(servicePanel);
+  byId("guest-panel").hidden=publicOnly;
   byId("workers").hidden=!cloud || !data.observing;
   byId("worker-count").textContent=workers.length+" reporting"+(expected?" · "+expected+" expected":"");
   byId("worker-list").replaceChildren(...workers.map(w=>{
@@ -178,7 +185,9 @@ function paint(data){
   const pending=data.services.some(s=>s.state==="unmeasured")||data.evaluating;
   const alerts=[...data.warnings];
   if(data.cloud_state && !["off","connecting","online"].includes(data.cloud_state)) alerts.push("Cloud telemetry needs attention. Open Cloud for details.");
-  if(!data.observing) alerts.push("Security observer off. Only configured probes are measured.");
+  if(!data.observing) alerts.push(data.environment==="cloud" && !data.rounds?
+    "Checking the homepage and API readiness only. Internal activity requires a private collector.":
+    "Security observer off. Only configured probes are measured.");
   for(const check of checks){
     if(check.state==="stale") alerts.push(check.name+" needs a fresh result.");
     else if(check.hint) alerts.push(check.name+" · "+check.hint);
