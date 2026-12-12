@@ -8,56 +8,60 @@ import { Dashboard } from "./scenes/Dashboard";
 import { AskRaksha } from "./scenes/AskRaksha";
 import { Confirm } from "./scenes/Confirm";
 import { Outro } from "./scenes/Outro";
+import { Captions } from "./components/Captions";
 import { color } from "./theme";
+import timeline from "./timeline.json";
 
-// Scene lengths in frames @ 30fps. Transitions overlap by TRANSITION frames each.
-export const SCENES = {
-  hook: 90,
-  promise: 140,
-  dashboard: 165,
-  askRaksha: 230,
-  confirm: 150,
-  outro: 130,
-} as const;
-export const TRANSITION = 15;
+// Scene order + per-scene frame lengths come from the shared timeline, so the
+// captions/subtitle generator and the video never drift apart.
+const dur = (id: string): number => {
+  const s = timeline.scenes.find((x) => x.id === id);
+  if (!s) throw new Error(`unknown scene ${id}`);
+  return s.frames;
+};
 
-const sum = Object.values(SCENES).reduce((a, b) => a + b, 0);
-// 6 scenes -> 5 transitions, each overlapping TRANSITION frames.
-export const DEMO_DURATION = sum - 5 * TRANSITION; // 830
+export const TRANSITION = timeline.transition;
+
+// N scenes -> N-1 transitions, each overlapping TRANSITION frames.
+export const DEMO_DURATION =
+  timeline.scenes.reduce((a, s) => a + s.frames, 0) -
+  (timeline.scenes.length - 1) * TRANSITION;
 
 const t = linearTiming({ durationInFrames: TRANSITION });
 
 export const RakshaDemo: React.FC = () => (
   <AbsoluteFill style={{ background: color.bg }}>
     <TransitionSeries>
-      <TransitionSeries.Sequence durationInFrames={SCENES.hook}>
+      <TransitionSeries.Sequence durationInFrames={dur("hook")}>
         <Hook />
       </TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={fade()} timing={t} />
 
-      <TransitionSeries.Sequence durationInFrames={SCENES.promise}>
+      <TransitionSeries.Sequence durationInFrames={dur("promise")}>
         <PromiseScene />
       </TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={fade()} timing={t} />
 
-      <TransitionSeries.Sequence durationInFrames={SCENES.dashboard}>
+      <TransitionSeries.Sequence durationInFrames={dur("dashboard")}>
         <Dashboard />
       </TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={fade()} timing={t} />
 
-      <TransitionSeries.Sequence durationInFrames={SCENES.askRaksha}>
+      <TransitionSeries.Sequence durationInFrames={dur("askRaksha")}>
         <AskRaksha />
       </TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={fade()} timing={t} />
 
-      <TransitionSeries.Sequence durationInFrames={SCENES.confirm}>
+      <TransitionSeries.Sequence durationInFrames={dur("confirm")}>
         <Confirm />
       </TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={fade()} timing={t} />
 
-      <TransitionSeries.Sequence durationInFrames={SCENES.outro}>
+      <TransitionSeries.Sequence durationInFrames={dur("outro")}>
         <Outro />
       </TransitionSeries.Sequence>
     </TransitionSeries>
+
+    <Captions />
   </AbsoluteFill>
 );

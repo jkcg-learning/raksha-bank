@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate } from "remotion";
+import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame, useVideoConfig, interpolate } from "remotion";
 import { color, serif, sans } from "../theme";
 import { Brand } from "../components/Brand";
 import { Eyebrow } from "../components/kit";
@@ -17,6 +17,10 @@ export const Outro: React.FC = () => {
         justifyContent: "center",
       }}
     >
+      <Sequence from={12}>
+        <Audio src={staticFile("vo/outro.mp3")} />
+      </Sequence>
+
       {/* soft ring, echoing auth-story */}
       <div
         style={{
@@ -86,7 +90,7 @@ export const Outro: React.FC = () => {
             ...fadeUp(frame, fps, 28),
           }}
         >
-          raksha-bank-production.up.railway.app
+          app.raksha.bank
         </div>
 
         <div

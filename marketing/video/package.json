@@ -9,6 +9,8 @@
     "compositions": "remotion compositions src/index.ts",
     "still": "remotion still src/index.ts RakshaDemo out/frame.png",
     "render": "remotion render src/index.ts RakshaDemo out/raksha-demo.mp4 --codec=h264",
+    "voiceover": "bash scripts/make-voiceover.sh",
+    "captions": "node scripts/make-captions.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { color, serif, sans } from "../theme";
 import { Eyebrow } from "../components/kit";
 import { fadeUp } from "../anim";
@@ -28,6 +28,9 @@ export const Promise: React.FC = () => {
 
   return (
     <AbsoluteFill style={{ background: color.bg, alignItems: "center", justifyContent: "center" }}>
+      <Sequence from={12}>
+        <Audio src={staticFile("vo/promise.mp3")} />
+      </Sequence>
       <div style={{ width: 1500 }}>
         <div style={fadeUp(frame, fps, 0)}>
           <Eyebrow>DESIGNED AROUND YOU</Eyebrow>

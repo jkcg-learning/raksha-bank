@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate } from "remotion";
+import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame, useVideoConfig, interpolate } from "remotion";
 import { color, serif } from "../theme";
 import { Brand } from "../components/Brand";
 import { Eyebrow } from "../components/kit";
@@ -17,6 +17,10 @@ export const Hook: React.FC = () => {
         justifyContent: "center",
       }}
     >
+      <Sequence from={12}>
+        <Audio src={staticFile("vo/hook.mp3")} />
+      </Sequence>
+
       {/* orbit rings, echoing the hero art */}
       {[560, 760, 940].map((d, i) => (
         <div

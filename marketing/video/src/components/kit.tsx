@@ -36,7 +36,7 @@ export const BrowserFrame: React.FC<{
   url?: string;
   children: React.ReactNode;
   width: number;
-}> = ({ url = "raksha-bank-production.up.railway.app", children, width }) => (
+}> = ({ url = "app.raksha.bank", children, width }) => (
   <div
     style={{
       width,

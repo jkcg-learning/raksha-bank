@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate } from "remotion";
+import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame, useVideoConfig, interpolate } from "remotion";
 import { color, serif, sans } from "../theme";
 import { Brand } from "../components/Brand";
 import { BalanceCard } from "../components/BalanceCard";
@@ -28,6 +28,9 @@ export const Dashboard: React.FC = () => {
 
   return (
     <AbsoluteFill style={{ background: color.bg, alignItems: "center", justifyContent: "center" }}>
+      <Sequence from={12}>
+        <Audio src={staticFile("vo/dashboard.mp3")} />
+      </Sequence>
       <div style={{ transform: `translateY(${enter}px)`, opacity: op }}>
         <BrowserFrame width={1580}>
           <div style={{ display: "flex", height: 820, background: color.bg }}>

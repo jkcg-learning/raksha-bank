@@ -118,6 +118,95 @@ export const Bubble: React.FC<{
   return <div style={{ ...base, ...skin, ...style }}>{children}</div>;
 };
 
+export type StepState = "pending" | "running" | "done";
+
+/** One visible agent tool call: a function-style name, a live status, and a result. */
+export const ToolStep: React.FC<{
+  name: string;
+  result: string;
+  state: StepState;
+  spin: number;
+}> = ({ name, result, state, spin }) => {
+  const dim = state === "pending";
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 11,
+        padding: "9px 0",
+        opacity: dim ? 0.38 : 1,
+      }}
+    >
+      <span
+        style={{
+          width: 22,
+          height: 22,
+          flexShrink: 0,
+          display: "grid",
+          placeItems: "center",
+          borderRadius: "50%",
+          background: state === "done" ? "#0b7a4a" : "transparent",
+          color: state === "done" ? "#fff" : "#8aa07f",
+          fontSize: 13,
+        }}
+      >
+        {state === "done" ? (
+          "✓"
+        ) : state === "running" ? (
+          <span
+            style={{
+              width: 14,
+              height: 14,
+              borderRadius: "50%",
+              border: "2px solid #c7d6b4",
+              borderTopColor: "#2f7d55",
+              display: "block",
+              transform: `rotate(${spin}deg)`,
+            }}
+          />
+        ) : (
+          "○"
+        )}
+      </span>
+      <code
+        style={{
+          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+          fontSize: 14,
+          color: "#3f5e3a",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {name}
+      </code>
+      <span
+        style={{
+          marginLeft: "auto",
+          fontSize: 13.5,
+          color: state === "done" ? "#46623a" : "#9aa893",
+          fontWeight: state === "done" ? 500 : 400,
+          textAlign: "right",
+        }}
+      >
+        {state === "done" ? result : state === "running" ? "running…" : "queued"}
+      </span>
+    </div>
+  );
+};
+
+/** The agent's working panel: a header plus its tool-call steps. */
+export const AgentPanel: React.FC<{ children: React.ReactNode; done: boolean }> = ({
+  children,
+  done,
+}) => (
+  <Bubble who="assistant" style={{ width: "100%", maxWidth: "100%" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+      <span>{done ? "✓ Checks complete" : "⚙ Working on it"}</span>
+    </div>
+    <div style={{ borderTop: "1px solid #dce7cf", marginTop: 4, paddingTop: 2 }}>{children}</div>
+  </Bubble>
+);
+
 /** The in-chat payment review card with the explicit confirm/cancel step. */
 export const ReviewCard: React.FC<{ confirmed?: boolean }> = ({ confirmed = false }) => (
   <Bubble who="assistant" style={{ width: "100%", maxWidth: "100%" }}>

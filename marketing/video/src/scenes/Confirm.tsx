@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring } from "remotion";
+import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame, useVideoConfig, interpolate, spring } from "remotion";
 import { color, serif, sans } from "../theme";
 import { Eyebrow } from "../components/kit";
 import { ReviewCard } from "../components/ChatPanel";
@@ -9,22 +9,25 @@ export const Confirm: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const CONFIRM_AT = 58;
+  const CONFIRM_AT = 150;
   const confirmed = frame >= CONFIRM_AT;
 
   // cursor glides toward the Confirm button, then a small press dip
-  const cx = interpolate(frame, [6, 50], [360, 150], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const cy = interpolate(frame, [6, 50], [300, 430], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const press = frame >= 50 && frame < 58 ? 0.9 : 1;
+  const cx = interpolate(frame, [30, 138], [360, 150], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const cy = interpolate(frame, [30, 138], [300, 430], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const press = frame >= 140 && frame < 150 ? 0.9 : 1;
 
   const pressPulse = confirmed
     ? spring({ frame: frame - CONFIRM_AT, fps, config: { damping: 12, mass: 0.5 } })
     : 0;
 
-  const toast = spring({ frame: frame - 72, fps, config: { damping: 200 } });
+  const toast = spring({ frame: frame - 168, fps, config: { damping: 200 } });
 
   return (
     <AbsoluteFill style={{ background: color.bg }}>
+      <Sequence from={12}>
+        <Audio src={staticFile("vo/confirm.mp3")} />
+      </Sequence>
       <div style={{ display: "flex", width: "100%", height: "100%", alignItems: "center", padding: "0 120px", gap: 90 }}>
         <div style={{ flex: 1 }}>
           <div style={fadeUp(frame, fps, 0)}>
@@ -94,7 +97,7 @@ export const Confirm: React.FC = () => {
             <ReviewCard confirmed={confirmed} />
           </div>
           {/* cursor */}
-          {frame < 72 && (
+          {frame < 166 && (
             <div
               style={{
                 position: "absolute",
