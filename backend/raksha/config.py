@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     mistral_budget_eur: float = Field(default=10, ge=0, le=10)
     mistral_call_reserve_eur: float = Field(default=0.005, ge=0.005)
     bootstrap_file: str = "private/bootstrap.json"
+    # Hosted one-off import: the same JSON as the bootstrap file, set as a temporary secret
+    # variable, consumed by the pre-deploy step, then deleted. Never logged.
+    bootstrap_json: SecretStr = SecretStr("")
     # Number of trusted reverse proxies that append to X-Forwarded-For in front of the API:
     # 0 = use the TCP peer, 1 = local nginx, 3 = Railway (edge adds two). Never trust more hops
     # than really exist, or clients can spoof their address.
