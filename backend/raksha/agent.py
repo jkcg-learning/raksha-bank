@@ -115,11 +115,29 @@ class _Budget(BaseCallbackHandler):
 
     def on_chat_model_start(self, serialized: Any, messages: Any, **kwargs: Any) -> None:
         self.calls += 1
-        if self.calls > MAX_MODEL_CALLS or time.monotonic() - self.started > MAX_SECONDS:
+        if self.calls > MAX_MODEL_CALLS or time.monotonic() - self.started >= MAX_SECONDS:
             raise BankError(
                 503, "chat_unavailable", "The assistant took too long. No payment was sent."
             )
         model_guard.reserve(self.db)
+
+
+class _DeadlineClient(httpx2.Client):
+    """Buffer the complete SDK response inside the remaining turn budget."""
+
+    deadline: float = float("inf")
+
+    def send(self, request: httpx2.Request, **kwargs: Any) -> httpx2.Response:
+        def exchange(remaining: float) -> httpx2.Response:
+            request.extensions["timeout"] = httpx2.Timeout(remaining).as_dict()
+            with httpx2.Client(
+                trust_env=False, follow_redirects=False, timeout=remaining
+            ) as client:
+                return client.send(request, stream=False)
+
+        return model_guard.bounded_http(
+            exchange, min(self.deadline, time.monotonic() + model_guard.TIMEOUT)
+        )
 
 
 def build_model() -> Any:
@@ -138,7 +156,7 @@ def build_model() -> Any:
     extra: dict[str, Any] = {}
     if router:
         extra["provider"] = {
-            "only": ["mistral"],
+            "only": ["openai" if config.uses_astra else "mistral"],
             "data_collection": "deny",
             "zdr": True,
             "require_parameters": True,
@@ -149,9 +167,9 @@ def build_model() -> Any:
         model=config.openrouter_model if router else config.mistral_model,
         api_key=key,  # type: ignore[arg-type]
         base_url=endpoint.removesuffix("/chat/completions"),
-        temperature=0,
+        temperature=None if config.uses_astra else 0,
         max_tokens=500,  # type: ignore[call-arg]
-        http_client=httpx2.Client(
+        http_client=_DeadlineClient(
             follow_redirects=False, trust_env=False, timeout=model_guard.TIMEOUT
         ),
         timeout=model_guard.TIMEOUT,
@@ -332,6 +350,9 @@ def run(
         try:
             if llm is None:
                 llm = build_model()
+            client = getattr(llm, "http_client", None)
+            if isinstance(client, _DeadlineClient):
+                client.deadline = budget.started + MAX_SECONDS
             planner = build_agent(llm, tools)
             signals.timed("model")(planner.invoke)(
                 {
@@ -343,8 +364,8 @@ def run(
                 },
                 config={"recursion_limit": MAX_STEPS, "callbacks": [budget], "max_concurrency": 1},
             )
-            if time.monotonic() - budget.started > MAX_SECONDS:
-                raise refused()
+            if time.monotonic() - budget.started >= MAX_SECONDS:
+                raise TimeoutError
         except BankError as error:
             if budget.calls > 1 and error.code in {"chat_budget", "chat_paused"}:
                 raise BankError(

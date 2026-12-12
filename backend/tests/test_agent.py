@@ -277,7 +277,10 @@ def test_agent_stops_on_billing_failure_and_keeps_bank_help_available(
     assert not ledger.booked
 
 
-def test_real_sdk_exposes_only_approved_tools_and_no_balance(bank: Any, monkeypatch: Any) -> None:
+@pytest.mark.parametrize("astra", [False, True])
+def test_real_sdk_exposes_only_approved_tools_and_no_balance(
+    bank: Any, monkeypatch: Any, astra: bool
+) -> None:
     import json
 
     client, app, ledger = bank
@@ -285,6 +288,8 @@ def test_real_sdk_exposes_only_approved_tools_and_no_balance(bank: Any, monkeypa
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-router-only")
     settings.cache_clear()
+    if astra:
+        settings().openrouter_model = "openai/gpt-6.3-astra"
     bodies = []
     steps = iter(
         [
@@ -338,6 +343,8 @@ def test_real_sdk_exposes_only_approved_tools_and_no_balance(bank: Any, monkeypa
         assert tools <= ({"task"} if i in (0, 3) else {"recent_transactions", "bank_help"})
         assert body["provider"]["allow_fallbacks"] is False
         assert body["provider"]["zdr"] is True
+        assert body["provider"]["only"] == (["openai"] if astra else ["mistral"])
+        assert ("temperature" not in body) == astra
         assert "100.00" not in str(body) and "account-a" not in str(body) and IBAN not in str(body)
     assert not ledger.booked
     with app.state.session_factory() as db:
@@ -356,3 +363,35 @@ def test_emergency_pause_does_not_disable_bank_services(bank: Any, monkeypatch: 
     with app.state.session_factory() as db:
         assert db.get(Meter, 1).calls == 0
     assert not ledger.booked
+
+
+def test_slow_provider_cannot_resume_turn(bank: Any, monkeypatch: Any) -> None:
+    from threading import Event
+
+    client, app, ledger = bank
+    headers = login(client)
+    monkeypatch.setenv("MISTRAL_API_KEY", "synthetic-only")
+    settings.cache_clear()
+    release, entered, finished = Event(), Event(), Event()
+
+    def stall(self: Any, request: httpx2.Request) -> httpx2.Response:
+        entered.set()
+        release.wait(5)
+        finished.set()
+        return httpx2.Response(503, request=request)
+
+    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", stall)
+    monkeypatch.setattr(agent, "MAX_SECONDS", 1.0)
+    try:
+        result = chat(client, headers, "What are some budgeting ideas?")
+        assert entered.is_set() and not finished.is_set()
+        assert result.status_code == 200 and "balance" in result.json()["message"]
+        assert "confirmation" not in result.json()
+        assert chat(client, headers, "What is my balance?").json()["balance_minor"] == 10000
+    finally:
+        release.set()
+    assert finished.wait(2)
+    assert not ledger.booked
+    with app.state.session_factory() as db:
+        assert db.get(Meter, 1).calls == 1
+        assert db.scalar(select(Confirmation)) is None

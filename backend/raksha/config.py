@@ -64,6 +64,11 @@ class Settings(BaseSettings):
         return {value.strip().rstrip("/") for value in self.allowed_origins.split(",")}
 
     @property
+    def uses_astra(self) -> bool:
+        """Select only the tested OpenRouter Astra route."""
+        return self.llm_provider == "openrouter" and self.openrouter_model == "openai/gpt-6.3-astra"
+
+    @property
     def model_key(self) -> SecretStr:
         """Use only the explicitly selected provider's credential."""
         return (

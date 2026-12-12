@@ -218,3 +218,39 @@ def test_quota_is_shared_across_user_sessions_and_guest_pool(provider, monkeypat
     assert post.call_count == 4
     with app.state.session_factory() as db:
         assert db.get(Meter, 1).calls == 4
+
+
+def test_astra_json_and_reservation(provider):
+    (_, app, _), select, post = provider
+    cfg = select()
+    cfg.openrouter_model = "openai/gpt-6.3-astra"
+    cfg.mistral_budget_eur = 0.1
+    post.return_value = reply('{"action":"balance"}')
+    with app.state.session_factory() as db:
+        assert classify(db, "Balance?", "visitor").action == "balance"
+        assert db.get(Meter, 1).reserved_eur == 0.1
+        with pytest.raises(BankError, match="chat_budget"):
+            classify(db, "Balance?", "visitor")
+    post.assert_called_once()
+    body = post.call_args.kwargs["json"]
+    assert body["provider"] == {
+        "only": ["openai"],
+        "data_collection": "deny",
+        "allow_fallbacks": False,
+        "zdr": True,
+        "require_parameters": True,
+    }
+    assert body["response_format"] == {"type": "json_object"}
+    assert "temperature" not in body
+
+
+def test_classifier_timeout_returns_help_once(provider):
+    (client, _, ledger), select, post = provider
+    select()
+    post.side_effect = TimeoutError
+    response = client.post(
+        "/api/chat", headers=login(client), json={"message": "What are some budgeting ideas?"}
+    )
+    post.assert_called_once()
+    assert response.status_code == 200 and "balance" in response.json()["message"]
+    assert "confirmation" not in response.json() and not ledger.booked

@@ -4,7 +4,8 @@ import hashlib
 import hmac
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
 from sqlalchemy import update
@@ -18,6 +19,31 @@ from .security import BankError
 _SLOTS = threading.BoundedSemaphore(8)
 DAY = 86400
 TIMEOUT = 10.0
+_HTTP = ThreadPoolExecutor(max_workers=8)
+_HTTP_SLOTS = threading.BoundedSemaphore(8)
+
+
+def bounded_http[T](send: Callable[[float], T], deadline: float) -> T:
+    """Only HTTP runs off-thread. Late replies cannot resume tools or touch a DB session."""
+
+    def exchange() -> T:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        return send(remaining)
+
+    if not _HTTP_SLOTS.acquire(blocking=False):
+        raise TimeoutError
+    try:
+        job = _HTTP.submit(exchange)
+    except RuntimeError:
+        _HTTP_SLOTS.release()
+        raise
+    job.add_done_callback(lambda _: _HTTP_SLOTS.release())
+    result = job.result(timeout=max(0.0, deadline - time.monotonic()))
+    if time.monotonic() >= deadline:
+        raise TimeoutError
+    return result
 
 
 def _digest(scope: str) -> str:
@@ -68,6 +94,8 @@ def reserve(db: Session) -> None:
     if config.chat_kill_switch:
         raise _paused()
     cost = config.mistral_call_reserve_eur
+    if config.uses_astra:
+        cost = max(cost, 0.10)
     try:
         # The UPDATE holds the meter row lock until the limits and reservation commit together.
         booked = db.scalar(

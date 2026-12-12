@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -109,20 +110,25 @@ def _provider_reply(db: Session, messages: list[dict[str, str]], key: str) -> di
     }
     if router:
         payload["provider"] = {
-            "only": ["mistral"],
+            "only": ["openai" if config.uses_astra else "mistral"],
             "data_collection": "deny",
             "zdr": True,
             "require_parameters": True,
             "allow_fallbacks": False,
         }
     try:
-        response = httpx.post(
-            config.openrouter_endpoint if router else config.mistral_endpoint,
-            headers={"Authorization": f"Bearer {key}"},
-            json=payload,
-            follow_redirects=False,
-            trust_env=False,
-            timeout=model_guard.TIMEOUT,
+        if config.uses_astra:
+            del payload["temperature"]
+        response = model_guard.bounded_http(
+            lambda remaining: httpx.post(
+                config.openrouter_endpoint if router else config.mistral_endpoint,
+                headers={"Authorization": f"Bearer {key}"},
+                json=payload,
+                follow_redirects=False,
+                trust_env=False,
+                timeout=remaining,
+            ),
+            time.monotonic() + model_guard.TIMEOUT,
         )
         response.raise_for_status()
         if len(response.content) > 65536:
@@ -150,7 +156,7 @@ def _provider_reply(db: Session, messages: list[dict[str, str]], key: str) -> di
         raise BankError(
             503, "chat_format", "Raksha could not interpret that request. Please try again."
         ) from None
-    except httpx.HTTPError as error:
+    except (httpx.HTTPError, TimeoutError) as error:
         model_guard.failure(
             db, error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
         )
@@ -326,12 +332,14 @@ def answer(
                 "chat_unconfigured",
                 "chat_budget",
                 "chat_paused",
+                "chat_busy",
                 "chat_unavailable",
                 "chat_format",
             }:
                 raise
             # A contained planner run falls back to text-only rules and never to a payment.
-            if error.code == "chat_format":
+            invalid_output = error.code == "chat_format"
+            if invalid_output or error.code == "chat_busy":
                 error = BankError(503, "chat_unavailable", error.message)
             # A failed remote call must never be reinterpreted as a payment.
             basic = True
@@ -342,6 +350,9 @@ def answer(
                 error.code == "chat_unavailable"
                 and intent.action == "general"
                 and intent.topic == "other"
+                and (
+                    invalid_output or request["action"] in {"transfer", "invoice", "check_invoice"}
+                )
             ):
                 raise
     language = intent.language
