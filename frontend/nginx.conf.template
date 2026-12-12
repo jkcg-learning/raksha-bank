@@ -4,7 +4,8 @@ server {
   root /usr/share/nginx/html;
   index index.html;
   # Re-resolve the API hostname so a redeployed API (new private IP) is picked up.
-  resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+  # IPv4 only: Railway's private DNS also returns AAAA records that the API does not accept.
+  resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
   set $api_upstream http://${API_UPSTREAM};
   client_max_body_size 3m;
   add_header X-Content-Type-Options nosniff always;

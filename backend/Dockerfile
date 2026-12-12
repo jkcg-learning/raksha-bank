@@ -17,6 +17,6 @@ FROM base AS production
 COPY monitor/__init__.py monitor/cloud.py monitor/observe.py monitor/pool.py monitor/probes.py monitor/security.py /app/monitor/
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
-# API_HOST is "::" on Railway (IPv6 private network; dual-stack on Linux).
+# API_HOST/API_PORT are overridable per host; see docs/DEPLOYMENT.md.
 ENV API_HOST=0.0.0.0 API_PORT=8000
 CMD ["sh", "-c", "exec uvicorn raksha.main:create_app --factory --host \"$API_HOST\" --port \"$API_PORT\" --no-access-log --timeout-graceful-shutdown 20"]
