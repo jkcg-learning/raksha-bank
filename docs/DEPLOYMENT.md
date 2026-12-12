@@ -14,6 +14,20 @@ The reviewable artifacts are `backend/Dockerfile`, `frontend/Dockerfile`, `front
 
 Import original credentials with a controlled one-time bootstrap job on the chosen host, or a secure connection to the deployed database. The private bootstrap file must never be published or embedded into an image. Container startup does not import it automatically.
 
+## Proxy and release checks
+
+Use the current [Nginx template](../frontend/nginx.conf.template) and [Compose file](../compose.yaml) as the baseline. Compose binds web, API and database ports to loopback for local development. Only the web entry point should be public on an approved host. The following deployment checks remain open under [issue #8](https://github.com/jkcg-learning/raksha-bank/issues/8).
+
+| Check | Evidence to collect before release |
+| --- | --- |
+| Build inputs | Confirm the root [Docker exclusions](../.dockerignore) omit local agent worktrees, documentation, participant briefs and private configuration. Build both images from the reviewed revision. Keep import material out of application images and long-running services. |
+| Proxy and session | Through the same web origin, verify the homepage, database readiness and creation of a guest session. Confirm the session cookie and CSRF proof are present without saving their values. Verify that a legitimate write works with a synthetic identity. |
+| Client attribution | Document each proxy hop and the trusted peers for the API. Confirm with isolated clients that the proxy does not collapse unrelated users into a single rate-limit bucket. Check ordinary use on shared networks. Never extend trust to every peer just to make the check pass. |
+| Deadlines | Measure page, login and chat times through the entire proxy chain. Nginx currently uses a 58-second API read timeout. Test slow responses separately from end-to-end deadlines. Record failures as well as successful timings. |
+| Recovery | Record the prior image revision, schema compatibility and key availability. Rehearse switching back in an isolated environment, then check readiness, guest access and a permitted read. Keep persistent data intact. |
+
+For each approved patch, prepare and check the replacement before switching traffic. Keep the prior revision available until the post-change checks pass. Record the impact of any interruption. A service check during downtime still counts.
+
 ## Before go-live
 
 1. Resolve Mistral billing and pass actual model checks within the EUR 10 allowance.
