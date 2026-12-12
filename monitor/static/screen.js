@@ -31,12 +31,7 @@ function explain(parent, key, label, meaning, action, signal=false) {
     }
     if(signal){
       const button=el("button","See matching logs");
-      button.onclick=()=>{
-        byId("filter").value=key;
-        view("logs");
-        byId("filter").focus({preventScroll:true});
-        byId("requests").scrollIntoView();
-      };
+      button.onclick=()=>showLogs(key);
       help.append(button);
     }
     box.append(summary,help);
@@ -265,6 +260,8 @@ async function refresh(){
     }
     paint(data);
   } catch {
+    if(ended) return;
+    missedRefresh=true;
     byId("connection").hidden=true;
     byId("body").hidden=true;
     byId("notice").className="bad";
@@ -276,6 +273,103 @@ let entries=[];
 const names=new Map();
 const displayId=entry=>entry.trace.slice(0,8);
 const tags=entry=>entry.flags.map(flag=>names.get(flag)).join(" · ") || "No signal";
+function showLogs(key){
+  byId("filter").value=key;
+  view("logs");
+  byId("filter").focus({preventScroll:true});
+  byId("requests").scrollIntoView();
+}
+
+// Each outcome describes one request. A later request may concern a different session.
+const outcomes={blocked:"Blocked",draft:"Draft only",completed:"Completed",unknown:"Unknown"};
+function outcome(entry){
+  const {flags,status}=entry;
+  if(flags.includes("uncertain")) return "unknown";
+  if(flags.includes("outflow") || flags.includes("admin")) return "completed";
+  if(flags.includes("draft")) return "draft";
+  if(status>=400 && status<500) return "blocked";
+  if(flags.length || status>=500 || entry.operation==="Payment") return "unknown";
+  return "";
+}
+function describeOutcome(entry){
+  const {flags,status}=entry;
+  if(flags.includes("uncertain")) return "Ledger verification pending. Check the original submission before retrying.";
+  if(flags.includes("outflow")) return "The app recorded a new transfer after a bank acknowledgement. Verify authorization separately.";
+  if(flags.includes("admin")) return "The admin write succeeded. Check it against approved changes.";
+  if(flags.includes("draft")) return "A review opened. This request did not send money.";
+  if(status>=400 && status<500) return "The request was rejected. Intent is unknown.";
+  if(flags.includes("contained")) return "A safeguard ran. This alone cannot establish what the caller achieved.";
+  if(flags.includes("gap")) return "Check the balance change against the ledger.";
+  return "No conclusive action outcome in this trace.";
+}
+const outcomeButtons=new Map();
+for(const [id,label] of Object.entries(outcomes)){
+  const key="outcome-"+id;
+  byId("filter").add(new Option("Outcome · "+label,key));
+  const button=el("button",label);
+  button.append(el("strong","—"));
+  button.onclick=()=>showLogs(key);
+  byId("outcome-counts").append(button);
+  outcomeButtons.set(id,button);
+}
+let missedRefresh=false, lastRefresh=0, lastGap=0;
+function coverageNote(data,stats){
+  const now=data.at;
+  if(missedRefresh || (lastRefresh && now-lastRefresh>20)) lastGap=now;
+  lastRefresh=now;
+  missedRefresh=false;
+  const issues=[];
+  if(!stats) issues.push("No current request data");
+  if(data.link?.state==="partial") issues.push("Some workers are missing");
+  if(stats?.capped) issues.push("Request totals capped");
+  if(issues.length) lastGap=now;
+  // The service also records connection transitions between browser polls.
+  for(const event of data.events){
+    if(event.name==="Cloud connection" && event.reason) lastGap=Math.max(lastGap,event.at);
+  }
+  if(!issues.length && lastGap && now-lastGap<300) issues.push("Recent gap at "+time(lastGap)+" Paris");
+  const label=byId("coverage-evidence");
+  label.className=issues.length?"attention":"";
+  label.textContent=issues.length?issues.join(" · ")+". Activity may be missing.":
+    "Current feed connected. Only recent traces and alert transitions are retained.";
+}
+function renderOutcomes(data,stats){
+  byId("outcomes").hidden=!data.observing;
+  if(!data.observing) return;
+  coverageNote(data,stats);
+  const flagged=entries.filter(entry=>entry.outcome);
+  byId("sample-size").textContent=stats?
+    flagged.length+" flagged or payment requests in the latest "+entries.length+" traces":"Waiting for a fresh snapshot";
+  for(const [id,button] of outcomeButtons){
+    const count=flagged.filter(entry=>entry.outcome===id).length;
+    button.querySelector("strong").textContent=stats?count:"—";
+    button.disabled=!count;
+    button.classList.toggle("attention",id==="unknown" && count>0);
+  }
+  const ledger=byId("booking-evidence"), chat=byId("chat-evidence");
+  ledger.className=chat.className="";
+  if(!stats){
+    ledger.textContent=chat.textContent="Unmeasured";
+    return;
+  }
+  // The five-minute totals can outlive the 40 retained traces.
+  const {outflow,uncertain,gap}=stats.counts;
+  const receipts=data.demo?"simulated bookings":"bank acknowledgements";
+  ledger.textContent="5 min · "+outflow+" "+receipts+" · "+uncertain+" uncertain · "+gap+" balance gaps.";
+  if(uncertain || gap){
+    ledger.className="attention";
+    ledger.textContent+=" Ledger verification pending. Reconcile before retrying.";
+  }else if(outflow){
+    ledger.textContent+=" Confirm authorization separately.";
+  }
+  const chats=entries.filter(entry=>entry.operation==="Chat");
+  const guarded=chats.filter(entry=>entry.flags.includes("contained"));
+  const withGuard=guarded.filter(entry=>entry.status>=500).length;
+  const other=chats.filter(entry=>entry.status>=500).length-withGuard;
+  chat.textContent="5 min · "+data.telemetry.chat.errors+" server errors. Retained traces · "+
+    guarded.length+" safeguards, "+withGuard+" with 5xx · "+other+" other 5xx.";
+  if(data.telemetry.chat.errors) chat.textContent+=" An error alone cannot establish an outage.";
+}
 function view(id){
   for(const tab of document.querySelectorAll("#views button")){
     const on=tab.dataset.view===id;
@@ -292,20 +386,22 @@ byId("selected").onchange=timeline;
 function logs(){
   const target=byId("entries");
   const selection=byId("filter").value;
-  const matches=entries.filter(entry=>!selection || entry.flags.includes(selection));
+  const matches=entries.filter(entry=>!selection || entry.flags.includes(selection) || selection==="outcome-"+entry.outcome);
   const signature=selection+matches.map(entry=>entry.trace).join("");
   if(target.dataset.signature===signature) return;
   target.dataset.signature=signature;
   target.replaceChildren();
   if(matches.length){
     const header=el("div","","entry log-labels");
-    for(const heading of ["Paris","Operation","HTTP","Time","Signals","Trace"]) header.append(el("span",heading));
+    for(const heading of ["Paris","Operation","HTTP","Time","Outcome and signals","Trace"]) header.append(el("span",heading));
     target.append(header);
   }
   target.append(...matches.map(entry=>{
     const row=el("button","","entry");
+    const details=el("small",tags(entry),entry.flags.length?"flag":"");
+    if(entry.outcome) details.prepend(el("span",outcomes[entry.outcome]+" · ","outcome-label "+entry.outcome));
     row.append(el("time",time(entry.at)),el("span",entry.operation),el("span",entry.status),
-      el("span",ms(entry.ms)),el("small",tags(entry),entry.flags.length?"flag":""),el("code",displayId(entry)));
+      el("span",ms(entry.ms)),details,el("code",displayId(entry)));
     row.onclick=()=>{
       byId("selected").value=entry.trace;
       view("traces");
@@ -325,6 +421,12 @@ function timeline(){
   }
   const title=el("p",entry.operation+" · HTTP "+entry.status+" · "+tags(entry),"note");
   box.replaceChildren(title);
+  if(entry.outcome){
+    const result=el("p","");
+    result.id="trace-outcome";
+    result.append(el("strong",outcomes[entry.outcome]+" · "),describeOutcome(entry));
+    box.append(result);
+  }
   const spans=[{name:"Request",start:0,ms:entry.ms,ok:entry.status<400},...entry.spans];
   for(const span of spans){
     const row=el("div","","span");
@@ -367,7 +469,8 @@ function security(data){
     const box=explain("metrics","metric-"+key,label,meaning,action);
     readout(box,value,"","");
   }
-  entries=stats?.entries||[];
+  entries=(stats?.entries||[]).map(entry=>({...entry,outcome:outcome(entry)}));
+  renderOutcomes(data,stats);
   byId("views-note").textContent=stats?"":data.environment==="cloud"?"No private cloud snapshot. Check the API exporter, collector and reader settings.":"No recent observer data. Start the local observer and enable --telemetry to see requests.";
   byId("views-note").hidden=Boolean(stats);
   const select=byId("selected");

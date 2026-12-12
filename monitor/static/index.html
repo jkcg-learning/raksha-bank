@@ -39,6 +39,16 @@
   </section>
   <section id="notice" role="status">Waiting for the local agent…</section>
   <div id="body" hidden>
+    <section id="outcomes" aria-labelledby="outcome-title" hidden>
+      <div class="section-title">
+        <h2 id="outcome-title">Request outcomes</h2>
+        <small id="sample-size"></small>
+      </div>
+      <div id="outcome-counts" role="group" aria-label="Show matching request logs"></div>
+      <div class="evidence"><strong>Transfers</strong><span id="booking-evidence"></span></div>
+      <div class="evidence"><strong>Chat</strong><span id="chat-evidence"></span></div>
+      <div class="evidence"><strong>Coverage</strong><span id="coverage-evidence"></span></div>
+    </section>
     <section class="protection" aria-label="Automatic protection">
       <div class="section-title"><h2>Automatic protection</h2><span id="guard-state" class="pill">Waiting</span></div>
       <div id="guard-metrics"></div>
@@ -62,7 +72,7 @@
       </div>
       <div id="metrics"></div>
       <div id="logs" hidden>
-        <label>Filter by signal <select id="filter"><option value="">All requests</option></select></label>
+        <label>Filter logs <select id="filter"><option value="">All requests</option></select></label>
         <div id="logs-help"></div><div id="entries"></div>
         <p class="note">Latest 40 requests · Select a row to inspect its trace. Identifiers expire with the sample.</p>
       </div>
