@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import signals
-from .db import BrowserSession, Confirmation, RateWindow, User
+from .db import BrowserSession, Confirmation, LoginFailure, RateWindow, User
 from .security import BankError
 
 SWEEP_SECONDS = 10
@@ -253,6 +253,10 @@ class Monitor:
             # Count affected rows without collecting any payment IDs in the worker.
             closed = db.connection().execute(invalid).rowcount
             db.execute(delete(RateWindow).where(RateWindow.expires <= now))
+            # P2-07: expired sessions and login delays are unusable; drop them so cookieless
+            # requests cannot grow the tables without bound.
+            db.execute(delete(BrowserSession).where(BrowserSession.expires <= now))
+            db.execute(delete(LoginFailure).where(LoginFailure.expires <= now))
             db.commit()
         if closed > 0:
             self.record("stale_draft", closed)

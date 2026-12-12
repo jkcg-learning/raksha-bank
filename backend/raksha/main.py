@@ -92,6 +92,9 @@ def authenticated(request: Request, db: DB, browser: Browser) -> User:
     actor = db.get(User, browser.user_id) if browser.user_id else None
     if not actor:
         raise BankError(401, "login", "Log in to use your bank account.")
+    # P2-05: bound one account's load on the shared master-bank path. The browser does not
+    # poll, so organizer journeys and normal use stay far below this.
+    rate_limit(db, "actor:" + actor.id, ACTOR_REQUESTS_PER_MINUTE)
     me = request.app.state.master.call("GET", "/v1/me", unseal(actor.encrypted_token))
     if (
         not isinstance(me, dict)
@@ -104,6 +107,7 @@ def authenticated(request: Request, db: DB, browser: Browser) -> User:
 
 
 Actor = Annotated[User, Depends(authenticated)]
+ACTOR_REQUESTS_PER_MINUTE = 300
 
 
 def _keyed(value: str) -> str:
@@ -662,10 +666,14 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
         return clean(banking.document(banking.target(target_id), document_id))
 
     @app.post("/api/documents/pdf-preview")
-    def pdf_preview(body: schemas.PdfPreview, actor: Actor, db: DB) -> dict[str, str]:
+    def pdf_preview(
+        body: schemas.PdfPreview, request: Request, actor: Actor, db: DB
+    ) -> dict[str, str]:
         """Read a PDF for review without saving it or initiating a payment."""
         Banking(db, app.state.master, actor).target(body.target_id)
-        rate_limit(db, "pdf:" + actor.id, 6)
+        # P2-06: one preview slot per process, so cap both the account and the address.
+        rate_limit(db, "pdf-ip:" + client_ip(request), 6)
+        rate_limit(db, "pdf:" + actor.id, 3)
         return {"content": pdf.preview(body.encoded)}
 
     @app.post("/api/documents")
