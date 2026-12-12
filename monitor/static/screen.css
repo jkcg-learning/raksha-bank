@@ -81,7 +81,26 @@ summary .row{border:0;min-height:0;flex:1}
 .explain button{font-size:13px;margin-top:12px}
 #security-note{font-weight:550;text-align:right}
 .shortcuts{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.shortcuts a{color:var(--green);font-size:13px;font-weight:600;text-underline-offset:3px}
+.shortcuts button{color:var(--green);font-size:13px;padding:5px 9px}
+.shortcuts button[aria-pressed=true],#copy{background:var(--green);color:white;border-color:var(--green)}
+#copy:hover{background:#084737}
+.sync,.security .section-title{flex-wrap:wrap}
+.hosted .sync{gap:7px}
+.hosted .sync button{font-size:13px}
+.hosted #stamp{margin-right:5px}
+.hosted #views button{min-width:80px}
+.hosted #connection{grid-template-columns:minmax(0,1fr) auto auto}
+.hosted #connection .source:first-of-type{grid-column:auto}
+.hosted #environments{display:none}
+.hosted #guard-note,.hosted #views-note{overflow-wrap:anywhere}
+.hosted #requests{border-top:3px solid #197b62}
+.hosted #requests .section-title{margin-bottom:5px}
+@media(max-width:720px){
+ .hosted #connection{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .hosted #connection .source:first-of-type{grid-column:1/-1}
+ .hosted #stamp{width:100%}
+ .hosted #views button{min-width:auto}
+}
 .observability{scroll-margin-top:14px}
 #views{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:10px}
 #views button{border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted)}

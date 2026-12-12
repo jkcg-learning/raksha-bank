@@ -1,9 +1,12 @@
 """Small Playwright check of the actual local monitor with the scripted QA app."""
 
+import hashlib
+import os
+import secrets
 import socket
 import threading
 import time
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
@@ -13,6 +16,93 @@ from .__main__ import simulation
 from .agent import Agent, dashboard
 from .observe import ROUTES, Summary, aggregate
 from .security import Window
+
+
+def check_team(browser):
+    """Run the actual hosted renderer against a disposable collector sample."""
+    from . import team
+    from .cloud import CloudFeed, bank_id
+    from .pool import Pool
+    from .security import Span
+    from .test_cloud import BANK, frame
+
+    now = int(time.time())
+    code = secrets.token_urlsafe(32)
+    grant = f"{now}:{hashlib.sha256(code.encode()).hexdigest()}"
+    pool = Pool(bank_id(BANK), 1)
+    sample = frame("a", [10, 20, 30], 401, at=now)
+    sample.report.security.entries[0].spans.append(
+        Span(name="identity", start=1, ms=4, ok=False)
+    )
+    assert pool.put(sample)
+    with patch.dict(
+        os.environ,
+        {
+            "MONITOR_BANK_ORIGIN": BANK,
+            "MONITOR_OPERATIONS_GRANT": grant,
+            "MONITOR_COLLECTOR_URL": "https://collector.invalid",
+            "MONITOR_READ_TOKEN": secrets.token_urlsafe(32),
+        },
+    ):
+        feed = CloudFeed(BANK)
+        feed.view = pool.view()
+        feed.expected = 1
+        feed.last_seen = now
+        feed.poll = AsyncMock()
+        with patch.object(team, "CloudFeed", return_value=feed):
+            app = team.create_team()
+    check = AsyncMock(return_value={"ms": 22, "at": now, "reason": None})
+    with socket.socket() as sock, patch.object(team, "probe", check):
+        sock.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        server = uvicorn.Server(
+            uvicorn.Config(app, access_log=False, log_level="warning")
+        )
+        thread = threading.Thread(
+            target=server.run, kwargs={"sockets": [sock]}, daemon=True
+        )
+        thread.start()
+        page = browser.new_page()
+        try:
+            deadline = time.monotonic() + 5
+            while not server.started:
+                assert thread.is_alive() and time.monotonic() < deadline
+                time.sleep(0.02)
+            page.goto(origin + "/operations")
+            expect(page.locator("#body")).to_be_hidden()
+            page.goto(origin + "/operations#" + code)
+            expect(page.locator("#connection-state")).to_have_text("Connected")
+            expect(page.locator("#signals details")).to_have_count(21)
+            expect(page.locator("#metrics details")).to_have_count(4)
+            page.locator("#flagged-only").click()
+            expect(page.locator("#signals details:visible")).to_have_count(1)
+            page.locator("#help-login summary").click()
+            page.locator("#help-login button").click()
+            expect(page.locator("#filter")).to_have_value("login")
+            expect(page.locator("button.entry")).to_have_count(3)
+            page.locator("button.entry").first.click()
+            expect(page.locator("#timeline")).to_contain_text("identity")
+            expect(page.locator(".waterfall")).to_have_count(2)
+            selection = page.locator("#selected").input_value()
+            with page.expect_response(origin + "/activity"):
+                page.locator("#refresh").click()
+            expect(page.locator("#selected")).to_have_value(selection)
+            for width in (1280, 390, 320):
+                page.set_viewport_size({"width": width, "height": 920})
+                for tab in ("Logs", "Traces", "Metrics"):
+                    page.get_by_role("button", name=tab, exact=True).click()
+                    assert page.evaluate(
+                        "document.documentElement.scrollWidth <= window.innerWidth"
+                    )
+            assert page.url.endswith("#" + code)
+            page.route("**/activity", lambda r: r.fulfill(status=410))
+            page.locator("#refresh").click()
+            expect(page.locator("#notice")).to_contain_text("expired")
+            expect(page.locator("button.entry")).to_have_count(0)
+        finally:
+            page.close()
+            server.should_exit = True
+            thread.join(timeout=5)
 
 
 def cloud_fixture():
@@ -194,6 +284,7 @@ def main():
                 expect(page.locator("#score")).to_have_text("4 / 4 passed")
                 expect(page.locator("#help-boundary .pill")).to_have_text("Review")
                 assert not errors
+                check_team(browser)
                 browser.close()
             print(
                 "Monitor passed: scripted replies, alert to log to trace, refresh and mobile layout."

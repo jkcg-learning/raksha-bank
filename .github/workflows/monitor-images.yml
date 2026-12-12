@@ -44,7 +44,7 @@ jobs:
           )
           assert importlib.util.find_spec("raksha") is None
           assert importlib.util.find_spec("monitor.agent") is None
-          assert {r.path for r in create_team().routes} == {"/healthz", "/overview", "/{asset:path}"}
+          assert {r.path for r in create_team().routes} == {"/healthz", "/overview", "/activity", "/{asset:path}"}
           PY
           docker run --rm --network none -i raksha-api-test python - <<'PY'
           import os, secrets

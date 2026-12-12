@@ -10,6 +10,18 @@ Use the full HTTPS link from the deployment owner. It works without a bank or Ra
 
 The separate `team-overview` service reads the collector over verified private HTTPS every five seconds and checks the public homepage and readiness every 30 seconds. Only the summary reaches the browser. It includes signal counts and explanations, worker totals, latency and HTTP outcomes. The service omits sample rows, request and worker identifiers, spans, balances, model spending and bank credentials. Visitor refreshes read the same cached snapshot. Missing coverage clears the measurements, and partial coverage marks unobserved matches as incomplete.
 
+## Team operations
+
+The same web service serves a separate, read-only operations page at `/operations`. The complete operations link works on a teammate’s computer without a bank login, local process or SSH connection. Only share it privately with people authorized to see request patterns and the application budget estimate. The overview link cannot open this view.
+
+The team page and the laptop Cloud view use the same monitoring engine, renderer and five-minute security rules. The team service polls the collector once for both pages. It checks bank readiness independently of laptops. Times and probe histories can differ. The cloud page has no local environment switch or controls that run active guest chat checks.
+
+- **Metrics** includes requests, server error rate, p95 and flagged signal count. Expand a row for meaning and response guidance.
+- **Logs** filters the latest 40 sanitized rows by signal. Select a row to open **Traces**. A trace shows elapsed request time and up to 12 completed identity, bank, model or payment stages. The viewer replaces worker and trace identifiers with temporary aliases. It excludes payloads, user identifiers, IPs, cookies, URLs, credentials and provider errors.
+- **Automatic protection**, **Reporting API workers**, **Service response**, **Guest chat**, **Application traffic**, **Model usage** and **Alerts & recovery** have the same meaning as in the local Cloud view. Guest checks stay disabled. Status history lives in the monitoring process and resets on restart.
+
+Issue an independent grant with the procedure below, using `MONITOR_OPERATIONS_GRANT` and the path `/operations#`. Use a fresh value unrelated to the summary link. Reusing the same digest disables operations access. Revoke each grant independently. The operations endpoint is `GET /activity`. It accepts only the operations grant and never proxies the collector.
+
 ### Publish and revoke
 
 Build [the team image](Team.Dockerfile) from the repository root. In a deployment copy for first setup only, set `publishTeamView` to false to reserve the empty service. Review the [infrastructure plan](../docs/DEPLOYMENT.md#change-infrastructure) before every apply. Check that the only changes are for `team-overview`. Use the committed configuration for publication. The viewer inherits only the collector read credential and public certificate by reference.

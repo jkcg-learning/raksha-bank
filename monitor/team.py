@@ -1,7 +1,8 @@
-"""Time-limited team view. Only a fixed projection of the private feed can leave."""
+"""Separate time-limited grants for the summary and sanitized operations views."""
 
 import asyncio
 import hashlib
+import hmac
 import os
 import re
 import secrets
@@ -13,6 +14,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
 from .cloud import CloudFeed, secure_origin
+from .engine import Agent
 from .probes import HEALTH, HOME, probe
 from .security import detections
 
@@ -60,24 +62,116 @@ def project_view(view, partial):
     }
 
 
+class Grant:
+    def __init__(self, variable):
+        match = re.fullmatch(r"([0-9]{10}):([a-f0-9]{64})", os.getenv(variable, ""))
+        self.issued, self.digest = (int(match[1]), match[2]) if match else (0, "")
+        self.expires = self.issued + DAY
+
+    def active(self):
+        return bool(self.digest) and self.issued <= time.time() < self.expires
+
+    def denial(self, request):
+        auth = request.headers.getlist("authorization")
+        match = (
+            re.fullmatch(r"Bearer ([a-zA-Z0-9_-]{43})", auth[0])
+            if len(auth) == 1
+            else None
+        )
+        if not match or not secrets.compare_digest(
+            hashlib.sha256(match[1].encode()).hexdigest(), self.digest
+        ):
+            return Response(status_code=403, headers=HEADERS)
+        if not self.active():
+            return Response(status_code=410, headers=HEADERS)
+        return None
+
+
+class SharedFeed:
+    """Use only the collector's validated, bounded types. Never pass through raw IDs."""
+
+    def __init__(self, feed):
+        self.feed = feed
+        self.salt = secrets.token_bytes(32)
+
+    def alias(self, kind, value):
+        return hmac.digest(self.salt, (kind + value).encode(), "sha256").hex()[:16]
+
+    def snapshot(self):
+        link, report = self.feed.snapshot()
+        workers = [
+            {
+                "worker": self.alias("worker", w["worker"]),
+                **{k: w[k] for k in ("at", "requests", "failures")},
+            }
+            for w in link["workers"]
+        ]
+        link = {
+            **{k: link[k] for k in ("state", "expected", "last_seen")},
+            "workers": workers,
+        }
+        if report is None:
+            return link, None
+        stats = report["security"]
+        data = {"at": report["at"]}
+        for key in ("login", "chat", "web_confirm"):
+            data[key] = {
+                k: report[key][k] for k in ("accepted", "rejected", "errors", "p95")
+            }
+        for key, fields in (
+            ("usage", ("calls", "reserved_eur", "limit_eur")),
+            (
+                "protection",
+                (
+                    "last_scan",
+                    "assessed",
+                    "interval",
+                    "holds",
+                    "closed_reviews",
+                    "pauses_enabled",
+                ),
+            ),
+        ):
+            data[key] = {k: report[key][k] for k in fields} if report.get(key) else None
+        data["security"] = {
+            **{
+                k: stats[k] for k in ("requests", "failures", "p95", "counts", "capped")
+            },
+            "entries": [
+                {
+                    "trace": self.alias("trace", e["trace"]),
+                    **{k: e[k] for k in ("at", "operation", "status", "ms", "flags")},
+                    "spans": [
+                        {k: s[k] for k in ("name", "start", "ms", "ok")}
+                        for s in e["spans"][:12]
+                    ],
+                }
+                for e in stats["entries"][:40]
+            ],
+        }
+        return link, data
+
+
 def create_team():
     bank = secure_origin(os.environ["MONITOR_BANK_ORIGIN"])
     feed = CloudFeed(bank)
-    grant = re.fullmatch(
-        r"([0-9]{10}):([a-f0-9]{64})", os.getenv("MONITOR_TEAM_GRANT", "")
-    )
-    issued, digest = (int(grant[1]), grant[2]) if grant else (0, "")
-    expires = issued + DAY
+    aggregate = Grant("MONITOR_TEAM_GRANT")
+    operations = Grant("MONITOR_OPERATIONS_GRANT")
+    if operations.digest == aggregate.digest:
+        operations.digest = ""
+    agent = Agent(bank, feed=SharedFeed(feed))
     services = []
     summary = None
 
     def active():
-        return issued <= time.time() < expires and bool(digest)
+        return aggregate.active() or operations.active()
 
     async def collect():
         nonlocal summary
         while active():
             await feed.poll()
+            if operations.active():
+                agent.snapshot()  # Collect alert transitions even with no open browser.
             state = feed.state()
             summary = (
                 project_view(feed.view, state == "partial")
@@ -91,6 +185,7 @@ def create_team():
             results = await asyncio.gather(probe(bank, HOME), probe(bank, HEALTH))
             services.clear()
             for name, result in zip((HOME, HEALTH), results, strict=True):
+                agent.record(name, result)
                 services.append(
                     {
                         "name": name,
@@ -112,7 +207,11 @@ def create_team():
             await asyncio.gather(*tasks, return_exceptions=True)
 
     app = FastAPI(lifespan=lifespan, openapi_url=None, docs_url=None, redoc_url=None)
+    screen = STATIC.with_name("static")
     assets = {
+        "operations": ("text/html", (screen / "index.html").read_bytes()),
+        "screen.js": ("text/javascript", (screen / "screen.js").read_bytes()),
+        "screen.css": ("text/css", (screen / "screen.css").read_bytes()),
         "": ("text/html", (STATIC / "index.html").read_bytes()),
         "team.js": ("text/javascript", (STATIC / "team.js").read_bytes()),
         "team.css": ("text/css", (STATIC / "team.css").read_bytes()),
@@ -124,30 +223,28 @@ def create_team():
 
     @app.get("/overview")
     async def overview(request: Request):
-        auth = request.headers.getlist("authorization")
-        match = (
-            re.fullmatch(r"Bearer ([a-zA-Z0-9_-]{43})", auth[0])
-            if len(auth) == 1
-            else None
-        )
-        if not match or not secrets.compare_digest(
-            hashlib.sha256(match[1].encode()).hexdigest(), digest
-        ):
-            return Response(status_code=403, headers=HEADERS)
-        if not active():
-            return Response(status_code=410, headers=HEADERS)
+        if denial := aggregate.denial(request):
+            return denial
         now = int(time.time())
         state = feed.state()
         return JSONResponse(
             {
                 "at": now,
-                "expires": expires,
+                "expires": aggregate.expires,
                 "services": [s for s in services if 0 <= now - s["at"] <= 70],
                 "state": state,
                 "summary": summary if state in ("online", "partial") else None,
             },
             headers=HEADERS,
         )
+
+    @app.get("/activity")
+    async def activity(request: Request):
+        if denial := operations.denial(request):
+            return denial
+        data = agent.snapshot()
+        data.update(environments=["cloud"], expires=operations.expires)
+        return JSONResponse(data, headers=HEADERS)
 
     @app.get("/{asset:path}")
     async def page(asset: str):
