@@ -9,13 +9,110 @@ React, TypeScript, and Tailwind provide the interface; FastAPI enforces identity
 
 **Live:** https://raksha-bank-production.up.railway.app on Railway. Every merge to `main` deploys automatically; see [deployment](docs/DEPLOYMENT.md).
 
-**Current status:** Banking read/write flows have live synthetic-user smoke coverage. Live Mistral verification is blocked by HTTP 402 from the supplied API account. See [verification](docs/VERIFICATION.md) for precise evidence and remaining limits.
+**Current status (2026-12-12):** live on Railway. All 12 original users are imported, and their encrypted tokens were verified by live logins. Transfers, scheduled payments, and advisor on-behalf payments were tested live and the balances restored. Chat runs through OpenRouter, routed to Mistral. See [verification](docs/VERIFICATION.md) for precise evidence and remaining limits.
 
 The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day checklist](docs/EVENT_DAY.md), [permissions](docs/PRODUCT.md) and [match playbook](docs/PLAYBOOK.md) for the remaining checks and responsibilities.
 
 ## Deployment (Railway)
 
-The infrastructure is defined in [.railway/railway.ts](.railway/railway.ts): a public web service, a private API and PostgreSQL in the EU. Secrets live only in Railway service variables. Merging a green PR into `main` ships it. Read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before changing infrastructure, secrets or proxy settings.
+**Live:** https://raksha-bank-production.up.railway.app. This is the address registered for the game, and the only public endpoint.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph Internet
+    U["Players, attackers,<br/>organizer checks"]
+  end
+  subgraph Railway["Railway project vigilant-wonder - production - europe-west4 (Amsterdam)"]
+    EDGE["Railway edge<br/>HTTPS / TLS"]
+    WEB["raksha-bank (web)<br/>nginx + React build<br/>port 8080 - public"]
+    API["api<br/>FastAPI / uvicorn<br/>api.railway.internal:8000<br/>private only"]
+    DB[("Postgres<br/>users, encrypted tokens,<br/>sessions, drafts, rate limits")]
+    COL["collector<br/>security telemetry<br/>collector.railway.internal:8443<br/>private, mTLS"]
+  end
+  MB["Organizer master bank<br/>bank.kyber.vc"]
+  OR["OpenRouter<br/>to Mistral model"]
+  GH["GitHub main<br/>+ CI"]
+
+  U -->|HTTPS| EDGE --> WEB
+  WEB -->|"/api/*, /healthz<br/>(IPv4, X-Forwarded-For)"| API
+  API --> DB
+  API -->|"per-user token<br/>(decrypted in memory)"| MB
+  API -->|"chat intents only<br/>(no tokens)"| OR
+  API -.->|"signals"| COL
+  GH -.->|"merge to main deploys<br/>web + api + collector"| Railway
+```
+
+### Services
+
+| Service | Built from | Network | Role |
+| --- | --- | --- | --- |
+| `raksha-bank` | `frontend/Dockerfile` | **Public**, port 8080 | Serves the React app and proxies `/api/*` to the API. Sets security headers. |
+| `api` | `backend/Dockerfile` | Private, `api.railway.internal:8000` | Handles authentication, roles, payments and chat. It is the only holder of user tokens. The pre-deploy step runs the optional user import. |
+| `Postgres` | Railway PostgreSQL | Private, no public endpoint | Stores password hashes, Fernet-encrypted master-bank tokens, sessions, payment drafts and rate-limit windows. |
+| `collector` | `monitor/Dockerfile` | Private, mTLS on `:8443` | Collects security telemetry for the team dashboard. See [monitor/CLOUD.md](monitor/CLOUD.md). |
+
+All services run in `europe-west4-drams3a`. They are defined as code in [.railway/railway.ts](.railway/railway.ts).
+
+### Request path and trust
+
+1. The browser talks HTTPS only to the Railway edge. The edge forwards to nginx in `raksha-bank`.
+2. nginx proxies to the API over Railway's private network. It uses IPv4 (`resolver ... ipv6=off`) and appends to `X-Forwarded-For`.
+3. The API takes the client IP from 3 entries from the right of `X-Forwarded-For` (`TRUSTED_PROXY_HOPS=3`, verified live). Spoofed entries are ignored.
+4. The API decrypts the acting user's token in memory for each master-bank call. Tokens never reach the browser, the model, logs or Git.
+5. Chat calls OpenRouter with intent classification only. Server code, not the model, decides rights and payment confirmation.
+
+### Configuration and secrets
+
+| Kind | Where it lives | Examples |
+| --- | --- | --- |
+| Non-secret settings | `.railway/railway.ts` (reviewed in PRs) | `TRUSTED_PROXY_HOPS`, `ALLOWED_ORIGINS`, `SECURE_COOKIES`, `LLM_PROVIDER=openrouter`, `API_UPSTREAM` |
+| Secrets | Railway service variables only, marked `preserve()` in code | `TOKEN_ENCRYPTION_KEY`, `MASTER_SYSTEM_TOKEN`, `OPENROUTER_API_KEY`, `MONITOR_*` |
+| Original users | Imported once through a temporary `BOOTSTRAP_JSON` secret, which was then deleted | See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+
+Set or rotate a secret only through stdin, so it never lands in shell history or logs:
+
+```sh
+railway variable set OPENROUTER_API_KEY --stdin --service api
+```
+
+**Never change `TOKEN_ENCRYPTION_KEY`.** Doing so makes every stored user token unreadable.
+
+### Everyday commands
+
+```sh
+# one-time setup on your laptop
+brew install railway && railway login
+railway link                                  # project vigilant-wonder, environment production
+(cd .railway && npm ci --ignore-scripts)      # SDK for the infrastructure file
+
+# status and logs
+railway service list                          # all four services should be Online
+railway deployment list --service api         # latest deploys and their commit
+railway logs --service api                    # API logs (access logs are off by design)
+railway logs --service raksha-bank --http     # edge HTTP log: path, status, client IP
+
+# infrastructure changes (in a PR)
+railway config plan                           # read-only diff against live
+railway config apply                          # asks first; destructive changes need --confirm-destructive
+
+# a merge did not deploy within ~2 min of green CI
+railway service source connect --repo jkcg-learning/raksha-bank --branch main --service api
+railway service source connect --repo jkcg-learning/raksha-bank --branch main --service raksha-bank
+```
+
+### Rules for teammates and coding agents
+
+- **Every merge to `main` deploys to the live bank.** Merge only green PRs. Avoid merging during the defense half unless it is a fix.
+- **Change infrastructure in `.railway/railway.ts`** and paste the `railway config plan` output into the PR. Don't click changes into the dashboard, because the next `apply` reverts them.
+- **Don't add a public domain or TCP proxy** to `api`, `Postgres` or `collector`.
+- **Emergency switches:**
+  - `railway variable set RATE_LIMITS_ENABLED=false --service api`
+  - `LLM_PROVIDER=mistral` as the model fallback
+- **Roll back** by redeploying the previous successful deployment in the Railway dashboard, or by reverting the commit on `main`. Never delete the Postgres volume.
+
+Full runbook: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Monitoring: [monitor/CLOUD.md](monitor/CLOUD.md).
 
 ## Try the chatbot and dashboard
 
