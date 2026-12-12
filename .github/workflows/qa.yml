@@ -1,0 +1,43 @@
+name: Browser acceptance
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: 16 synthetic banking checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Build the browser application
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Install API and headless browser
+        run: |
+          python -m pip install -r backend/requirements.lock -r e2e/requirements.txt
+          ruff check e2e
+          ruff format --check e2e
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Exercise guest, client, signup and advisor journeys
+        run: PYTHONPATH=backend python e2e/acceptance.py
