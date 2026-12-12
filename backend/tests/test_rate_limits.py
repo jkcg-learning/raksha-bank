@@ -202,3 +202,34 @@ def test_attacker_cannot_hold_a_known_user_in_login_delay(bank: Any, monkeypatch
         "/api/login", headers=attacker, json={"username": "a", "password": "test-password"}
     )
     assert still.status_code == 429
+
+
+def test_rejected_signups_cannot_exhaust_the_global_bucket(bank: Any, monkeypatch: Any) -> None:
+    """Pass 2 (#52): invalid signups from many addresses must not block a real signup."""
+    client, _, fake = bank
+    monkeypatch.setattr(settings(), "trusted_proxy_hops", 1)
+    form = {
+        "password": "test-password",
+        "display_name": "Junk",
+        "address": "1 Rue de Test",
+        "phone": "+33100000000",
+        "reference_iban": "NOT-AN-IBAN",
+    }
+    for index in range(35):  # one fresh session per address, below the per-IP limit
+        client.cookies.clear()
+        headers = {**guest(client), "X-Forwarded-For": f"203.0.113.{index}"}
+        result = client.post(
+            "/api/signup",
+            headers={**headers, "Idempotency-Key": f"junk-{index}"},
+            json={**form, "username": f"junk{index}"},
+        )
+        assert result.status_code == 422
+    client.cookies.clear()
+    headers = {**guest(client), "X-Forwarded-For": "198.51.100.7"}
+    result = client.post(
+        "/api/signup",
+        headers={**headers, "Idempotency-Key": "checker"},
+        json={**form, "username": "new", "reference_iban": test_bank.IBAN},
+    )
+    assert result.status_code == 200
+    assert sum(path == "/v1/signup" for _, path, _ in fake.requests) == 1

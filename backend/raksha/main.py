@@ -441,11 +441,13 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
         """Register a real standard client while retaining its token only on the server."""
         rate_limit(db, "signup-ip:" + client_ip(request), 5, 3600)
         rate_limit(db, "signup-session:" + browser.id, 2, 3600)
-        rate_limit(db, "signup-global", 30, 3600)
         if db.scalar(select(User).where(User.username == body.username)):
             raise BankError(409, "username_taken", "That username is already in use.")
         valid_iban(body.reference_iban)
         key = write_key(idempotency_key, browser.id, "signup")
+        # Count only requests that will reach the organizer, so rejected junk from many
+        # addresses cannot use up the shared bucket and block the checker's signup.
+        rate_limit(db, "signup-global", 30, 3600)
         data = app.state.master.call(
             "POST",
             "/v1/signup",
