@@ -4,7 +4,7 @@ Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pul
 
 ## Cloud monitoring
 
-For a quick team check, open the [24-hour team link](../monitor/CLOUD.md#shared-team-overview) from the deployment owner. Use **Copy team link** to share it privately. It shows aggregate health, request outcomes and 21 expandable security signals. Only the private operator dashboard can show individual requests and traces.
+For a quick team check, open the [24-hour team overview](../monitor/CLOUD.md#shared-team-overview). For **Metrics**, **Logs** and **Traces**, use the separate [team operations link](../monitor/CLOUD.md#team-operations). Open a signal, select **See matching logs** and select a request to inspect its timeline. Use **Copy team link** only with approved teammates. Existing overview links retain their original scope.
 
 The [operator handoff](../monitor/CLOUD.md) covers the Local and Cloud views. [Each teammate can run the viewer](../monitor/CLOUD.md#let-teammates-follow-the-hosted-bank) for public checks without bank credentials. The [Railway rollout](../monitor/CLOUD.md#railway-rollout) enables private reporting through an API start override. Verify a fresh collector receipt after deployment. Each laptop needs an authorized private connection, the collector certificate and a read-only token for metrics, logs, traces and protection status. Check coverage before interpreting a zero count.
 
@@ -52,7 +52,7 @@ The current deployment plan uses Nginx. Build contexts exclude local agent workt
 - Real FastAPI/master-bank adapter, verified uppercase role/status/category handling, server-side role and account/document/schedule guards, encrypted user tokens, Argon2id passwords, opaque sessions, and CSRF/origin checks.
 - Durable, session-bound, expiring payment drafts with stable idempotency; shared UI/chat banking logic; deterministic invoice value extraction; Mistral intent/localization adapter with bounded calls and a EUR 10 allowance.
 - Agentic chatbot: a deepagents planner with helpdesk, banking and invoice subagents on LangGraph (#52). See [ARCHITECTURE.md](ARCHITECTURE.md#agentic-chatbot-52).
-- Per-identity rate limits behind real client IPs, and a progressive per-username login delay with no lockout (S1, #20; see [ARCHITECTURE.md](ARCHITECTURE.md#rate-limits-and-client-identity-s1-20)).
+- Per-identity rate limits behind real client IPs, and a progressive per-username-and-IP login delay with no lockout (S1, #20; pass 2, #52; see [ARCHITECTURE.md](ARCHITECTURE.md#rate-limits-and-client-identity-s1-20)).
 - Separate local web/API/PostgreSQL services, non-root container images, lockfiles, TypeScript/OpenAPI contracts, application CI, and a complete `make check` entrypoint.
 - `make check` passed: Python lint/format/types, 40 combined backend/security tests, frontend lint/types, 2 retry/CSRF client tests, frontend production build, documentation links, whitespace, and secret checks.
 - Chrome smoke passed for landing, original client login/account, banking tabs, chat panel, logout, and mobile layout. Container builds passed.

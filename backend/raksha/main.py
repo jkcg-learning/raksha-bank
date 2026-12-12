@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import math
+import re
 import secrets
 import time
 import uuid
@@ -166,15 +167,26 @@ LOGIN_FAILURE_WINDOW = 900
 LOGIN_MAX_DELAY = 60
 
 
-def login_delay(db: Session, username: str) -> None:
-    """Slow repeated failures for one username with a capped, growing delay, never a lockout.
+def login_subject(username: str, ip: str) -> str:
+    """Scope failure counting to one username from one client address.
+
+    A username-only counter let anyone hold a known account (the advisor, an original
+    client, the organizer checker) in a permanent 60-second delay with one wrong password
+    per minute. Keying on the address keeps the brute-force delay for the attacker while
+    the legitimate user, from another address, signs in normally.
+    """
+    return username.casefold() + "\x00" + ip
+
+
+def login_delay(db: Session, subject: str) -> None:
+    """Slow repeated failures for one login subject with a capped, growing delay, never a lockout.
 
     Attempts during the delay are rejected before the password is checked and are not
     counted, so an attacker cannot extend the delay faster than it expires.
     """
     if not settings().rate_limits_enabled:
         return
-    row = db.get(LoginFailure, _keyed("login:" + username.casefold()))
+    row = db.get(LoginFailure, _keyed("login:" + subject))
     now = time.time()
     if row is None or row.expires < now or row.failures < LOGIN_FREE_FAILURES:
         return
@@ -190,9 +202,9 @@ def login_delay(db: Session, username: str) -> None:
         )
 
 
-def record_login_failure(db: Session, username: str) -> None:
+def record_login_failure(db: Session, subject: str) -> None:
     """Count a failed login in a rolling 15-minute window."""
-    key = _keyed("login:" + username.casefold())
+    key = _keyed("login:" + subject)
     now = time.time()
     row = db.get(LoginFailure, key)
     if row is None or row.expires < now:
@@ -219,9 +231,9 @@ def record_login_failure(db: Session, username: str) -> None:
     db.commit()
 
 
-def clear_login_failures(db: Session, username: str) -> None:
+def clear_login_failures(db: Session, subject: str) -> None:
     """Reset the failure counter after a successful login."""
-    row = db.get(LoginFailure, _keyed("login:" + username.casefold()))
+    row = db.get(LoginFailure, _keyed("login:" + subject))
     if row is not None:
         db.delete(row)
 
@@ -255,6 +267,9 @@ def write_key(key: str | None, actor_id: str, action: str) -> str:
     if not key or len(key) > 100:
         raise BankError(422, "idempotency", "This action needs an Idempotency-Key.")
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"raksha:{actor_id}:{action}:{key}"))
+
+
+USER_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
 
 
 def require_admin(actor: User) -> None:
@@ -310,7 +325,8 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
                 {"error": {"code": "origin", "message": "This request origin is not allowed."}},
                 status_code=403,
             )
-        if int(request.headers.get("content-length", "0") or 0) > 3 * 1024 * 1024:
+        length = request.headers.get("content-length", "0") or "0"
+        if not length.isdigit() or int(length) > 3 * 1024 * 1024:
             app.state.monitor.record("too_large")
             return JSONResponse(
                 {"error": {"code": "too_large", "message": "Request is too large."}},
@@ -390,14 +406,16 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
         body: schemas.Login, request: Request, response: Response, db: DB, browser: Browser
     ) -> dict[str, Any]:
         """Authenticate unchanged game passwords and rotate the session."""
-        rate_limit(db, "login-ip:" + client_ip(request), 60)
-        login_delay(db, body.username)
+        ip = client_ip(request)
+        rate_limit(db, "login-ip:" + ip, 60)
+        subject = login_subject(body.username, ip)
+        login_delay(db, subject)
         user = db.scalar(select(User).where(User.username == body.username))
         correct = password_matches(user.password_hash if user else DUMMY_HASH, body.password)
         if not user or not correct:
-            record_login_failure(db, body.username)
+            record_login_failure(db, subject)
             raise BankError(401, "credentials", "The username or password is incorrect.")
-        clear_login_failures(db, body.username)
+        clear_login_failures(db, subject)
         me = app.state.master.call("GET", "/v1/me", unseal(user.encrypted_token))
         if (
             not isinstance(me, dict)
@@ -428,11 +446,13 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
         """Register a real standard client while retaining its token only on the server."""
         rate_limit(db, "signup-ip:" + client_ip(request), 5, 3600)
         rate_limit(db, "signup-session:" + browser.id, 2, 3600)
-        rate_limit(db, "signup-global", 30, 3600)
         if db.scalar(select(User).where(User.username == body.username)):
             raise BankError(409, "username_taken", "That username is already in use.")
         valid_iban(body.reference_iban)
         key = write_key(idempotency_key, browser.id, "signup")
+        # Count only requests that will reach the organizer, so rejected junk from many
+        # addresses cannot use up the shared bucket and block the checker's signup.
+        rate_limit(db, "signup-global", 30, 3600)
         data = app.state.master.call(
             "POST",
             "/v1/signup",
@@ -727,6 +747,9 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
     ) -> Any:
         """Apply only the explicitly selected administrative operation."""
         require_admin(actor)
+        # The ID becomes an upstream path segment: refuse "?", "#", "%", spaces and dot segments.
+        if not USER_ID.fullmatch(user_id):
+            raise BankError(422, "validation", "Check the form fields and try again.")
         payload: dict[str, Any] = {"version": body.version}
         if body.field != "close":
             field = "limit_minor" if body.field == "limit" else body.field

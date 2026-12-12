@@ -1,5 +1,51 @@
 # Raksha Bank: blue-team defense report
 
+## Pass 2 (2026-12-12)
+
+- **Target:** `origin/main` at `cfc6db2`, branch `security/bluepass-2`, PR refs #52.
+- **Scope added since pass 1:** the cloud telemetry collector and mTLS channel (`monitor/`), payment holds (`backend/raksha/monitor.py`), the PDF/OCR invoice preview (`backend/raksha/pdf.py`), OpenRouter provider support, the bootstrap pre-deploy import, and `.railway/railway.ts`.
+- **Method:** static review of every route reachable through the public web origin, plus read-only `GET` requests for the public page and `/api/session` response headers. No exploit, no master-bank, OpenRouter or Mistral call, no secret read or printed.
+- **Not edited:** `chat.py`, `agent.py`, `chat_policy.py`, `basic_chat.py` (chatbot rewrite in progress). Chatbot findings are listed for that work below.
+- **Not run:** `e2e/acceptance.py` (no Playwright browsers in this workspace) and `tests/test_pdf.py` on macOS (needs Linux `prlimit` and Poppler; CI covers it). The changes keep single-address behavior identical, and all sandbox user IDs pass the new admin ID check.
+
+### Surface confirmed sound
+
+- Only `/api/` and `/healthz` reach the API through nginx. The API and collector have no public domain. The collector needs separate read and write bearer secrets over TLS and exposes no bank route.
+- Every money and document route resolves the target through `Banking.target`: clients reach only themselves, advisors only clients, admins nothing. Document and schedule IDs are membership-checked. Drafts are bound to session, actor, channel and selection.
+- Session cookie is `HttpOnly; Secure; SameSite=Lax`, rotated on login. Writes need the stored CSRF token and an allowed `Origin`.
+- Payment holds score only validated, authenticated writes in the attacker's own session, so an attacker cannot pause another user.
+- The PDF preview runs fixed commands under `prlimit` with a 12-second deadline, 1-3 pages, no encrypted files, and returns text only. The browser renders document text as text, under a strict CSP.
+
+### Findings and status
+
+| ID | Sev | Evidence | Attack | Status |
+|---|---|---|---|---|
+| P2-01 | High | `main.py:170-230`, `main.py:405-418` | The login delay was keyed by username only. One wrong password per minute (inside the pace cap) kept the advisor, any original client or the organizer checker at a permanent 60-second `429`, failing service checks. | **Fixed:** keyed by username and client IP. Test `test_attacker_cannot_hold_a_known_user_in_login_delay`. |
+| P2-02 | Medium | `main.py:447-455` | The global 30-per-hour signup bucket counted rejected requests (taken username, bad IBAN). Six addresses could block every signup, including the checker's, for an hour. | **Fixed:** the global bucket counts only validated requests. Test `test_rejected_signups_cannot_exhaust_the_global_bucket`. |
+| P2-03 | Medium | `frontend/nginx.conf.template` (live response had no HSTS) | Downgrade on first visit; no feature restrictions. | **Fixed:** HSTS, `Permissions-Policy`, `Cross-Origin-Opener-Policy`. |
+| P2-04 | Low | `main.py:328-329` | A non-numeric `Content-Length` raised an unhandled 500. | **Fixed:** 413. Test `test_malformed_content_length_is_refused_not_crashed`. |
+| APP-07 | Low | `main.py:748-752` | A percent-encoded `?`, `#` or space in the admin user ID could rewrite the upstream rights-change path or query. | **Fixed:** strict ID pattern. Tests `test_admin_update_rejects_path_tricks`, `test_admin_update_still_reaches_the_selected_user`. |
+| P2-05 | Medium | `main.py` `authenticated` | No per-user limit on authenticated routes. Each request makes at least one blocking `/v1/me` call, so a free signup account can amplify load on the shared master-bank token path and thread pool. | Open. Add a generous per-actor bucket (for example 300 per minute) after checking the browser's polling rate. |
+| P2-06 | Medium | `pdf.py:13`, `main.py` `pdf_preview` | One PDF slot per process. One account at 6 previews per minute, each up to 12 seconds, can keep the preview busy (`pdf_busy`) for everyone. Not an organizer journey. | Open. Add a per-IP bucket and lower the per-actor limit to 3 per minute. |
+| P2-07 | Medium | `main.py` `session_info` | Each cookieless `GET /api/session` inserts a session row. Rows are never purged (APP-04). | Open. Purge expired rows on the monitor timer. |
+| P2-08 | Low | `main.py` `signup` | `409 username_taken` reveals whether a username exists (bounded by 5 per hour per IP). | Open. |
+| P2-09 | Low | `bootstrap.py:29-31` | A signup that takes an original username before import makes the importer skip that original user. Originals are already imported in production. | Open. Reserve original usernames before opening signup in a new environment. |
+| P2-10 | Low (unverified) | `.railway/railway.ts` `TRUSTED_PROXY_HOPS: "3"` | Verified from normal traffic only. If the Railway edge ever forwarded a client-supplied entry without adding its own, a spoofed `X-Forwarded-For` would pick the rate-limit bucket. | Open. Verify once with a spoofed header from a team machine. |
+| P2-11 | Low | Venue NAT | Behind one shared venue address, repeated wrong passwords still delay that username for everyone at the venue. | Accepted. The checker on its own address is unaffected. |
+
+Still open from pass 1: APP-02 audit trail (#21), APP-03 schedules without review, APP-04 session purge and idle timeout, APP-05 `__Host-` cookie prefix and production guard, APP-06 password minimum, APP-08 database role and migrations, APP-10 signup race, APP-11 admin confirmation and limit cap, ID-02 display-name look-alikes, TOK-01 single Fernet key, SUP-01..04, CONC-01..04.
+
+### Chatbot findings for the agent rewrite
+
+1. **Tool identity (High if regressed).** Tools must build `Banking` from the server session actor. No tool may accept an actor, role, user ID or token from model output. Keep `named_target` exact-match and the selected-client check for advisors.
+2. **Tokens in agent state (High if regressed).** Never put `Banking`, decrypted tokens, account payloads or document text into a LangGraph checkpointer, memory store or trace. `Banking.token` is plaintext in memory.
+3. **Draft and confirmation.** Tools may only prepare drafts with `Banking.prepare(channel="chat")`. Confirmation stays a separate literal user message, server-matched to `confirmation_id`, `pending_id`, channel and selection, with `CHAT_CONFIRM_STRICT=true`. No tool confirms.
+4. **Admin and guest scope.** Expose no admin, rights-change or schedule-write tool to the model. Guests get no account tool.
+5. **Indirect injection (CHAT-03).** The invoice path pays the newest document of any kind, so whoever uploads last chooses the beneficiary. Make the user pick the document by ID and label shown in the review. Never feed document text to a planner that holds payment tools.
+6. **Model text in the review (CHAT-07).** `localize()` output becomes the review prompt. Keep amount, IBAN, client and the "not sent yet" statement server-rendered and never model-written.
+7. **Budget (CHAT-01, Medium).** Guests can spend about EUR 0.30 per minute per IP (60 calls at EUR 0.005 reserve) from the shared EUR 10 meter. Fallback to basic chat keeps the service up. A multi-step agent multiplies calls per message, so reserve per call, cap steps per message, add a per-user and guest share, and stop calling after a provider 401, 402 or 429.
+8. **Rendering.** Return only the `ChatReply` schema. The browser must keep rendering chat text as text.
+
 ## Local integration update, 12 December 2026
 
 The [optional cloud channel](../../monitor/CLOUD.md) adds short-lived, sanitized multi-worker telemetry and coverage warnings to the operator view. Issue #38 covers transport. APP-02 and #21 still need durable audit evidence. Successful public health checks cannot establish private event coverage.

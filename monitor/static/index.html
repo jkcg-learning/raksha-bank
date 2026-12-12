@@ -19,7 +19,7 @@
 <main class="wrap">
   <div class="heading">
     <div><p class="kicker">Security operations</p><h1>Bank overview</h1></div>
-    <div class="sync"><span id="stamp"></span><button id="refresh" title="Reload recorded results without running new probes">Refresh view</button></div>
+    <div class="sync"><span id="stamp"></span><button id="refresh" title="Reload recorded results without running new probes">Refresh view</button><button id="copy" hidden>Copy team link</button></div>
   </div>
   <section id="connection" aria-label="Monitoring source" hidden>
     <nav id="environments" aria-label="Bank environment">
@@ -46,9 +46,10 @@
     </section>
     <section class="security">
       <div class="section-title"><h2>Security signals</h2>
-        <div class="shortcuts"><small id="security-note"></small><a href="#requests">Metrics, logs &amp; traces ↓</a></div>
+        <div class="shortcuts"><small id="security-note"></small><button id="flagged-only" aria-pressed="false">Flagged only</button><button id="jump">Metrics, logs &amp; traces ↓</button></div>
       </div>
       <div id="signals"></div>
+      <p class="note" id="no-flags" hidden>No alerts or warnings in the latest sample.</p>
       <p class="note">Select a row for thresholds and response guidance. A signal alone cannot establish malicious activity.</p>
     </section>
     <section class="observability" id="requests">
@@ -96,7 +97,7 @@
       </section>
     </div>
     <section class="log">
-      <div class="section-title"><h2>Alerts &amp; recovery</h2><small>Current session</small></div>
+      <div class="section-title"><h2>Alerts &amp; recovery</h2><small>Current monitor session</small></div>
       <div id="events"></div><div id="events-help"></div>
     </section>
   </div>

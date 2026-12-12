@@ -110,6 +110,7 @@ export default defineRailway(() => {
       MONITOR_CERT_PEM: collector.env.MONITOR_CERT_PEM,
       MONITOR_READ_TOKEN: collector.env.MONITOR_READ_TOKEN,
       MONITOR_TEAM_GRANT: preserve(),
+      MONITOR_OPERATIONS_GRANT: preserve(),
     },
   });
 

@@ -18,8 +18,8 @@ Limits are stored in PostgreSQL `rate_windows` under HMAC keys. No raw IP or use
 | Bucket | Limit |
 | --- | --- |
 | Login per IP | 60 per minute |
-| Login per username | 5 free failures per 15 minutes, then a `Retry-After` of 2^(n-5) seconds, capped at 60 seconds. There is no lockout, and a success resets the counter. |
-| Signup | 5 per hour per IP, 2 per hour per session, 30 per hour globally |
+| Login per username and client IP | 5 free failures per 15 minutes, then a `Retry-After` of 2^(n-5) seconds, capped at 60 seconds. There is no lockout, and a success resets the counter for that address. The counter includes the client IP, so failures from one address never delay the real user, the advisor or the organizer checker on another address. |
+| Signup | 5 per hour per IP, 2 per hour per session, 30 per hour globally. The global bucket counts only requests that pass local username and IBAN validation, so rejected attempts from many addresses cannot block the organizer signup check. |
 | Chat | 60 per minute per IP; 30 per minute per signed-in user; 20 per minute per guest session |
 
 A 429 response carries `Retry-After`. The client IP is the `X-Forwarded-For` entry `TRUSTED_PROXY_HOPS` places from the right. Entries further left are client-supplied and ignored. Set the value to the exact number of proxies that append to the header: 1 for local nginx, 3 on Railway (verified; see [DEPLOYMENT.md](DEPLOYMENT.md)). If the API port is ever exposed, set it to 0. `RATE_LIMITS_ENABLED=false` is the emergency off switch; runtime per-bucket flags arrive with S3 (#22).
@@ -28,7 +28,7 @@ A 429 response carries `Retry-After`. The client IP is the `X-Forwarded-For` ent
 
 - The browser sends an opaque HttpOnly cookie and a CSRF header. The API checks allowed origins on writes, validates the session, and rechecks the live actor's role/status.
 - Original `STANDARD`/`PREMIUM` master roles map to the application's `client`; `ADVISOR` and `ADMIN` map separately. Organizer enums are normalized at the adapter boundary.
-- A client targets only their own local identity. An advisor targets a client; an admin accesses user administration only. ID-bearing document and schedule routes check membership before reading or mutating the organizer record.
+- A client targets only their own local identity. An advisor targets a client; an admin accesses user administration only. ID-bearing document and schedule routes check membership before reading or mutating the organizer record. The admin update route accepts only a plain user ID (letters, digits, `_`, `.`, `-`, starting with a letter or digit), so it cannot rewrite the upstream path or query.
 - Master-bank system/user tokens are never browser or model inputs. User tokens are Fernet-encrypted at rest; passwords are Argon2id hashes. The encryption key and system/model keys are runtime secrets.
 - The master bank remains authoritative for money and bank-owned records. The API uses integer cents and mod-97 IBAN validation. Signup forwards the reference IBAN exactly as typed after validation.
 - UI transfer preparation persists exact sender, target, recipient, amount, creator session, expiry, and an idempotency key. A distinct confirmation revalidates rights and locks the draft. Replays return the stored result. The draft ID stays fixed as the upstream idempotency key. A transfer with an unknown bank outcome requires reconciliation. Confirming or cancelling the same unresolved draft cannot send another write. The browser reuses a pending request key after network interruption.

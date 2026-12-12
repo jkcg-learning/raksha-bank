@@ -111,3 +111,92 @@ def test_shared_totals_and_loss(access, monkeypatch):
         )
         for state in ("offline", "invalid", "stale", "unauthorized"):
             assert client.get("/overview", headers=headers).json()["summary"] is None
+
+
+def detailed_access(monkeypatch, issued):
+    code = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    monkeypatch.setenv("MONITOR_OPERATIONS_GRANT", f"{issued}:{digest}")
+    return {"Authorization": "Bearer " + code}
+
+
+def test_operations_is_separate_and_expires(access, monkeypatch):
+    summary, issued = access
+    detail = detailed_access(monkeypatch, issued)
+    client = TestClient(team.create_team())
+    for path in ("/operations", "/screen.js", "/screen.css"):
+        assert client.get(path).status_code == 200
+    assert client.get("/activity").status_code == 403
+    assert client.get("/activity", headers=summary).status_code == 403
+    assert client.get("/overview", headers=detail).status_code == 403
+    assert client.post("/activity", headers=detail).status_code == 405
+    assert client.get("/status", headers=detail).status_code == 404
+    assert client.get("/v1/snapshots", headers=detail).status_code == 404
+    assert client.get("/activity", headers=detail).json()["telemetry"] is None
+    with patch("monitor.team.time.time", return_value=issued + team.DAY):
+        r = client.get("/activity", headers=detail)
+        assert r.status_code == 410 and not r.content
+    digest = hashlib.sha256(summary["Authorization"].split()[1].encode()).hexdigest()
+    monkeypatch.setenv("MONITOR_OPERATIONS_GRANT", f"{issued}:{digest}")
+    assert (
+        TestClient(team.create_team()).get("/activity", headers=summary).status_code
+        == 403
+    )
+
+
+def test_operations_sample_aliases_and_redaction(access, monkeypatch):
+    from monitor.cloud import CloudFeed
+    from monitor.security import Span
+
+    summary, issued = access
+    detail = detailed_access(monkeypatch, issued)
+    pool = Pool(bank_id(BANK), 1)
+    data = frame("a", [10, 20, 30], 401, at=int(time.time()))
+    raw = data.report.security.entries[0]
+    raw.spans.append(Span(name="identity", start=1, ms=2, ok=False))
+    assert pool.put(data)
+    feed = CloudFeed(BANK)
+    feed.view = pool.view()
+    feed.last_seen = issued
+    feed.expected = 1
+    feed.poll = AsyncMock()
+    monkeypatch.setattr(team, "CloudFeed", lambda _: feed)
+    check = AsyncMock(return_value={"ms": 1, "at": int(time.time()), "reason": None})
+    monkeypatch.setattr(team, "probe", check)
+    with TestClient(team.create_team()) as client:
+        r = client.get("/activity?environment=local", headers=detail)
+        assert r.status_code == 200 and "no-store" in r.headers["cache-control"]
+        for forbidden in (
+            raw.trace,
+            data.worker,
+            "internal.invalid",
+            detail["Authorization"],
+            summary["Authorization"],
+        ):
+            assert forbidden not in r.text
+        snapshot = r.json()
+        assert snapshot["environments"] == ["cloud"]
+        assert snapshot["link"]["state"] == "online"
+        assert len(snapshot["security"]) == 21 and snapshot["events"]
+        assert snapshot["rounds"] == 0 and snapshot["services"][0]["history"]
+        assert snapshot["telemetry"]["usage"]["calls"] == 5
+        row = snapshot["telemetry"]["security"]["entries"][0]
+        assert set(row) == {
+            "at",
+            "operation",
+            "trace",
+            "status",
+            "ms",
+            "flags",
+            "spans",
+        }
+        assert row["spans"] == [{"name": "identity", "start": 1, "ms": 2, "ok": False}]
+        assert row["status"] == 401 and "login" in row["flags"]
+        again = client.get("/activity", headers=detail).json()
+        assert row == again["telemetry"]["security"]["entries"][0]
+        assert "entries" not in client.get("/overview", headers=summary).text
+        assert feed.poll.await_count == 1 and check.await_count == 2
+        feed.view = None
+        feed.problem = "offline"
+        disconnected = client.get("/activity", headers=detail).json()
+        assert disconnected["telemetry"] is None and not disconnected["link"]["workers"]

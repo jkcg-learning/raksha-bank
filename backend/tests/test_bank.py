@@ -641,3 +641,31 @@ def test_automatic_sweep_only_closes_stale_pending_reviews(bank: Any) -> None:
     assert app.state.monitor.snapshot()["closed_reviews"] == 2
     assert client.post(f"/api/transfers/{identifier}/confirm", headers=headers).status_code == 409
     assert not fake.booked
+
+
+@pytest.mark.parametrize("user_id", ["a%3Fversion=9", "a%23x", "..", "a%20b", "%2E%2E"])
+def test_admin_update_rejects_path_tricks(bank: Any, user_id: str) -> None:
+    """Pass 2 (#52): the admin user ID cannot rewrite the upstream path or query."""
+    client, _, fake = bank
+    headers = login(client, "admin")
+    before = len(fake.requests)
+    result = client.patch(
+        f"/api/admin/users/{user_id}",
+        headers={**headers, "Idempotency-Key": "admin-trick"},
+        json={"version": 1, "field": "status", "status": "suspended"},
+    )
+    assert result.status_code in {404, 422}
+    assert not any(path.startswith("/v1/admin/users/") for _, path, _ in fake.requests[before:])
+
+
+def test_admin_update_still_reaches_the_selected_user(bank: Any) -> None:
+    client, _, fake = bank
+    headers = login(client, "admin")
+    client.patch(
+        "/api/admin/users/a",
+        headers={**headers, "Idempotency-Key": "admin-ok"},
+        json={"version": 1, "field": "status", "status": "suspended"},
+    )
+    assert ("PATCH", "/v1/admin/users/a/status", {"version": 1, "status": "SUSPENDED"}) in (
+        fake.requests
+    )
