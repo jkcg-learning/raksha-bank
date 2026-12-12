@@ -2,6 +2,8 @@
 
 ## Local integration update, 12 December 2026
 
+The [optional cloud channel](../../monitor/CLOUD.md) adds short-lived, sanitized multi-worker telemetry and coverage warnings to the operator view. Issue #38 covers transport. APP-02 and #21 still need durable audit evidence. Successful public health checks cannot establish private event coverage.
+
 The [chat and protection guide](../../docs/CHAT_SECURITY.md) covers working-tree controls and their limits. The findings below describe the original review. These changes have local evidence only. No issue is marked closed here.
 
 - **#21 and #22, partial.** The observer and protective logic consume the same five-minute window. The dashboard adds review, risk and session-pause signals. The API checks stale drafts on a timer and enforces scoped pauses for repeated validated violations. In-memory activity resets on restart. A durable audit store, live flag management and deployment testing remain open.

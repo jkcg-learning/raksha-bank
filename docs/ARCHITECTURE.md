@@ -49,6 +49,8 @@ The standard API supports Mistral and [basic banking help](CHAT_SECURITY.md#bank
 
 ## Operations and costs
 
+The optional [private telemetry channel](../monitor/CLOUD.md) runs outside the banking HTTP contract. Observed API workers publish allowlisted snapshots with a write-only credential. A separate collector pools bounded windows for the read-only laptop agent. Only the local dashboard serves the operator UI. No snapshot feeds back into the API protection loop. The original loopback observer remains available without the collector.
+
 Local web/API/database are separate processes. API access logs are disabled to avoid accidental sensitive URL capture; error envelopes contain safe codes/messages and request references, not upstream bodies or credentials. This is a hackathon baseline, not a fully instrumented production platform; formal audit trails, external alerts, reset cleanup automation, and backup/recovery drills remain follow-up work.
 
 The local model meter atomically reserves EUR 0.005 per attempted call against the accepted EUR 10 allowance. It is conservative application accounting, not an actual provider bill. Keep a provider-side spending cap. Hosting has no approved monthly floor yet; containers and PostgreSQL deployment requirements are described in [DEPLOYMENT.md](DEPLOYMENT.md). No cloud resources have been provisioned.

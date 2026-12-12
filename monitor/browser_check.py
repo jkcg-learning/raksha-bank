@@ -3,12 +3,50 @@
 import socket
 import threading
 import time
+from unittest.mock import AsyncMock, Mock
 
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
+from raksha.signals import Signals
 
 from .__main__ import simulation
 from .agent import Agent, dashboard
+from .observe import ROUTES, Summary, aggregate
+from .security import Window
+
+
+def cloud_fixture():
+    """Keep environment switching independent of any deployed bank."""
+    history = Window()
+    history.record("/api/login", "POST", 401, Signals())
+    feed = Mock()
+    feed.poll = AsyncMock()
+    feed.state.return_value = "online"
+    feed.snapshot.return_value = (
+        {
+            "state": "online",
+            "last_seen": int(time.time()),
+            "expected": 2,
+            "workers": [
+                {
+                    "worker": name * 16,
+                    "at": int(time.time()),
+                    "requests": count,
+                    "failures": 0,
+                }
+                for name, count in (("a", 1), ("b", 0))
+            ],
+        },
+        Summary(
+            at=int(time.time()),
+            security=history.snapshot(),
+            usage=None,
+            **{name: aggregate([]) for name in ROUTES.values()},
+        ).model_dump(),
+    )
+    cloud = Agent("https://bank.invalid", feed=feed)
+    cloud.services = AsyncMock()
+    return cloud
 
 
 def main():
@@ -16,8 +54,11 @@ def main():
         sock.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{sock.getsockname()[1]}"
         agent = Agent(target, demo=True, rounds=1, report=report)
+        cloud = cloud_fixture()
         server = uvicorn.Server(
-            uvicorn.Config(dashboard(agent), access_log=False, log_level="warning")
+            uvicorn.Config(
+                dashboard(agent, cloud), access_log=False, log_level="warning"
+            )
         )
         thread = threading.Thread(
             target=server.run, kwargs={"sockets": [sock]}, daemon=True
@@ -99,6 +140,59 @@ def main():
                         assert page.evaluate(
                             "document.documentElement.scrollWidth <= window.innerWidth"
                         )
+                page.locator("#cloud-view").click()
+                expect(page.locator("#bank-origin")).to_have_text(
+                    "https://bank.invalid"
+                )
+                expect(page.locator("#connection-state")).to_have_text("Connected")
+                expect(page.locator("#score")).to_have_text("Not evaluated")
+                page.locator("#workers summary").click()
+                expect(page.locator(".worker")).to_have_count(2)
+                page.get_by_role("button", name="Logs", exact=True).click()
+                expect(page.locator("button.entry")).to_have_count(1)
+                expect(page.locator("button.entry")).to_contain_text("Login")
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth <= window.innerWidth"
+                )
+                cloud.feed.snapshot.return_value = (
+                    {
+                        "state": "offline",
+                        "last_seen": None,
+                        "expected": 2,
+                        "workers": [],
+                    },
+                    None,
+                )
+                page.locator("#refresh").click()
+                expect(page.locator("#connection-state")).to_have_text("Disconnected")
+                expect(page.locator("button.entry")).to_have_count(0)
+                expect(page.locator("#help-login .pill")).to_have_text("No data")
+                public = Agent("https://bank.invalid")
+                for name in ("Homepage", "API & database"):
+                    public.record(
+                        name, {"at": int(time.time()), "ms": 80, "reason": None}
+                    )
+                page.route(
+                    "**/status?environment=cloud",
+                    lambda route: route.fulfill(
+                        json={**public.snapshot(), "environments": ["local", "cloud"]}
+                    ),
+                )
+                page.reload()
+                expect(page.locator("#connection-state")).to_have_text(
+                    "Public checks only"
+                )
+                expect(page.locator("#body > #service-panel .ok")).to_have_count(2)
+                expect(page.locator("#signals .unmeasured")).to_have_count(21)
+                expect(page.locator("#guest-panel")).to_be_hidden()
+                expect(page.locator("#seen-label")).to_have_text("Last public check")
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth <= window.innerWidth"
+                )
+                page.locator("#local-view").click()
+                expect(page.locator("#panels #service-panel")).to_be_visible()
+                expect(page.locator("#score")).to_have_text("4 / 4 passed")
+                expect(page.locator("#help-boundary .pill")).to_have_text("Review")
                 assert not errors
                 browser.close()
             print(

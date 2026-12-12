@@ -7,8 +7,9 @@ import time
 from collections import deque
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -18,12 +19,38 @@ from .security import detections
 
 STATIC = Path(__file__).parent / "static"
 CHAT_INTERVAL = 300
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+CLOUD_HINTS = {
+    "connecting": "Waiting for the first private cloud snapshot.",
+    "offline": "Cloud observer offline. Check collector reachability and worker publication.",
+    "unauthorized": "Collector rejected the reader. Check its private read credential.",
+    "invalid": "Cloud snapshot rejected. Check the bank origin and collector version.",
+    "stale": "Cloud snapshot expired or clocks disagree. Check worker time and connectivity.",
+    "partial": "Only some workers are reporting. Totals and alerts may be incomplete.",
+    "online": "Cloud coverage restored. All expected workers are reporting.",
+}
 
 
 class Agent:
     def __init__(
-        self, target, *, demo=False, codex=False, interval=30, rounds=0, report=None
+        self,
+        target,
+        *,
+        demo=False,
+        codex=False,
+        interval=30,
+        rounds=0,
+        report=None,
+        feed=None,
     ):
+        local = urlsplit(target).hostname in LOCAL_HOSTS
+        if feed is not None and (report is not None or demo or codex or rounds):
+            raise ValueError("Cloud telemetry requires a separate read-only agent")
+        if report and not local:
+            raise ValueError("A local snapshot requires a loopback bank")
+        self.environment = "local" if local and not feed else "cloud"
+        self.feed = feed
+        self.connection = "connecting"
         self.target = target
         self.demo = demo
         self.codex = codex
@@ -93,9 +120,12 @@ class Agent:
 
     async def watch_security(self):
         # Record transitions while the browser is closed, including short-lived alerts.
-        while self.report:
+        while self.report or self.feed:
+            start = time.monotonic()
+            if self.feed:
+                await self.feed.poll()
             self.snapshot()
-            await asyncio.sleep(5)
+            await asyncio.sleep(max(0.1, 5 - (time.monotonic() - start)))
 
     def snapshot(self):
         now = int(time.time())
@@ -125,12 +155,35 @@ class Agent:
 
         services = [row(key) for key in (HOME, HEALTH)]
         chat = [row(key) for key in CASES]
-        telemetry = read_summary(self.report) if self.report else None
         warnings = []
-        if self.report and not telemetry:
-            warnings.append(
-                "Local telemetry missing or over 20 seconds old. Check the observer process."
-            )
+        if self.feed:
+            link, telemetry = self.feed.snapshot()
+            state = link["state"]
+            if state != "online":
+                warnings.append(CLOUD_HINTS[state])
+            if state != self.connection:
+                if (self.connection, state) != ("connecting", "online"):
+                    self.events.appendleft(
+                        {
+                            "name": "Cloud connection",
+                            "at": now,
+                            "reason": None if state == "online" else state,
+                            "hint": CLOUD_HINTS[state],
+                        }
+                    )
+                self.connection = state
+        else:
+            telemetry = read_summary(self.report) if self.report else None
+            link = {
+                "state": "online" if telemetry else "offline" if self.report else "off",
+                "last_seen": telemetry["at"] if telemetry else None,
+                "expected": 1 if self.report else None,
+                "workers": [],
+            }
+            if self.report and not telemetry:
+                warnings.append(
+                    "Local telemetry missing or over 20 seconds old. Check the observer process."
+                )
         if telemetry:
             protection = telemetry.get("protection")
             if protection and (
@@ -163,6 +216,10 @@ class Agent:
                     "Model reservations reached 80% of the configured allowance."
                 )
         checks = detections(telemetry)
+        if link["state"] == "partial":
+            for check in checks:
+                if check["state"] == "ok":
+                    check["state"] = "partial"
         if telemetry and telemetry.get("security") is None:
             warnings.append(
                 "Security signals unavailable. Verify the observer version and restart it."
@@ -170,7 +227,7 @@ class Agent:
         if telemetry and telemetry.get("security"):
             if telemetry["security"]["capped"]:
                 warnings.append(
-                    "High traffic. Security totals cover only the last 5,000 requests."
+                    "High traffic. Security totals cover at most 5,000 requests per worker."
                 )
             for check in checks:
                 key = check["id"]
@@ -186,7 +243,11 @@ class Agent:
                                 "hint": check["action"],
                             }
                         )
-                elif key in self.active and check["state"] == "ok":
+                elif (
+                    key in self.active
+                    and check["state"] == "ok"
+                    and link["state"] == "online"
+                ):
                     self.active.remove(key)
                     self.events.appendleft(
                         {
@@ -197,6 +258,9 @@ class Agent:
                         }
                     )
         return {
+            "link": link,
+            "target": self.target,
+            "environment": self.environment,
             "security": checks,
             "at": now,
             "demo": self.demo,
@@ -205,7 +269,7 @@ class Agent:
             "services": services,
             "chat": chat,
             "telemetry": telemetry,
-            "observing": bool(self.report),
+            "observing": bool(self.report or self.feed),
             "warnings": warnings,
             "events": list(self.events),
             "rounds": self.rounds,
@@ -215,13 +279,23 @@ class Agent:
         }
 
 
-def dashboard(agent):
+def dashboard(agent, cloud=None):
+    sources = {agent.environment: agent}
+    if cloud:
+        if agent.environment != "local" or cloud.environment != "cloud":
+            raise ValueError("Expected distinct local and cloud targets")
+        sources["cloud"] = cloud
+
     @asynccontextmanager
     async def lifespan(_app):
         tasks = [
-            asyncio.create_task(agent.watch_services()),
-            asyncio.create_task(agent.watch_chat()),
-            asyncio.create_task(agent.watch_security()),
+            asyncio.create_task(watch())
+            for source in sources.values()
+            for watch in (
+                source.watch_services,
+                source.watch_chat,
+                source.watch_security,
+            )
         ]
         try:
             yield
@@ -246,8 +320,15 @@ def dashboard(agent):
         return response
 
     @app.get("/status")
-    async def status():
-        return agent.snapshot()
+    async def status(environment: str = ""):
+        source = sources.get(environment) if environment else agent
+        if source is None:
+            raise HTTPException(404, "Environment is not configured")
+        data = source.snapshot()
+        data["environments"] = list(sources)
+        if cloud and source is not cloud:
+            data["cloud_state"] = cloud.feed.state() if cloud.feed else "off"
+        return data
 
     @app.get("/")
     async def index():
