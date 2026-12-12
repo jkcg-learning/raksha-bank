@@ -4,6 +4,20 @@ The operator view stays on the laptop at [127.0.0.1:8765](http://127.0.0.1:8765)
 
 This is an opt-in deployment change. The team operating the host must approve it and supply a private route with verified HTTPS from both the API and the laptop. Never route the collector through the public bank or expose the dashboard. Keep secrets in the respective service secret stores. Do not copy the bank environment to the laptop or collector.
 
+## Shared team overview
+
+Use the full HTTPS link from the deployment owner. It works without a bank or Railway account, even while the operator laptop is off. Anyone with the link can see the totals for 24 hours from issuance. Use **Copy team link** for private distribution. Keep the link out of issues, logs and screenshots. The bare page has no measurements.
+
+The separate `team-overview` service reads the collector over verified private HTTPS every five seconds and checks the public homepage and readiness every 30 seconds. Only the summary reaches the browser. It includes signal counts and explanations, worker totals, latency and HTTP outcomes. The service omits sample rows, request and worker identifiers, spans, balances, model spending and bank credentials. Visitor refreshes read the same cached snapshot. Missing coverage clears the measurements, and partial coverage marks unobserved matches as incomplete.
+
+### Publish and revoke
+
+Build [the team image](Team.Dockerfile) from the repository root. In a deployment copy for first setup only, set `publishTeamView` to false to reserve the empty service. Review the [infrastructure plan](../docs/DEPLOYMENT.md#change-infrastructure) before every apply. Check that the only changes are for `team-overview`. Use the committed configuration for publication. The viewer inherits only the collector read credential and public certificate by reference.
+
+Create a separate link using 32 cryptographically random bytes encoded as unpadded URL-safe base64. Keep the original value in the owner’s private share file. Set `MONITOR_TEAM_GRANT` via `railway variable set MONITOR_TEAM_GRANT --stdin --service team-overview` to the Unix issue time, a colon and the lowercase SHA-256 hex digest of the encoded value. Use `--skip-deploys` during initial provisioning. Supply the original value only in the URL fragment after `/#`. The page sends it to the same origin in the authorization header, outside the URL path and query. The server validates the digest and expiry on every request.
+
+Rotate the grant and redeploy this service to replace a link. To revoke access early, set it to `disabled` by stdin and verify that the previous link no longer works. A missing or malformed grant disables measurements. Expiration stops polling but does not deprovision the metered service. The viewer health check tests the web process. Verify **Connected** and a fresh snapshot through the complete link separately.
+
 ## Start with public checks
 
 The approved [Railway origin](../docs/DEPLOYMENT.md) can be checked without credentials. With the local observer on port 5174, this starts both views on the same laptop. Replace the loopback port if your web server uses another one. Omit the local target and `--telemetry` to watch only the hosted site.

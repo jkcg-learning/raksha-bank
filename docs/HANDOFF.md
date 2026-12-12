@@ -4,6 +4,8 @@ Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pul
 
 ## Cloud monitoring
 
+For a quick team check, open the [24-hour team link](../monitor/CLOUD.md#shared-team-overview) from the deployment owner. Use **Copy team link** to share it privately. It shows aggregate health, request outcomes and 21 expandable security signals. Only the private operator dashboard can show individual requests and traces.
+
 The [operator handoff](../monitor/CLOUD.md) covers the Local and Cloud views. [Each teammate can run the viewer](../monitor/CLOUD.md#let-teammates-follow-the-hosted-bank) for public checks without bank credentials. The [Railway rollout](../monitor/CLOUD.md#railway-rollout) enables private reporting through an API start override. Verify a fresh collector receipt after deployment. Each laptop needs an authorized private connection, the collector certificate and a read-only token for metrics, logs, traces and protection status. Check coverage before interpreting a zero count.
 
 ## Railway chat recovery
