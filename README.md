@@ -10,14 +10,17 @@ An online virtual bank with an AI chatbot, planned for the **Paris AI Hackathon 
 ## Start here
 
 1. Clone the repository: `git clone https://github.com/jkcg-learning/raksha-bank.git`, then `cd raksha-bank`.
-2. Read the [brief summary](docs/HACKATHON.md), [MVP plan](docs/PRODUCT.md), and [event-day checklist](docs/EVENT_DAY.md).
+2. Read the [brief summary](docs/HACKATHON.md) and [MVP plan](docs/PRODUCT.md). Start the [event-day checklist](docs/EVENT_DAY.md) with the account checks before the build window.
 3. Pick or propose a [GitHub issue](https://github.com/jkcg-learning/raksha-bank/issues) and follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Git is enough to get the documents. Python 3.10+ runs the optional local documentation checks. No API key, paid account, application runtime, or dependency installation is needed for this preparation phase.
 
 ```sh
 python3 scripts/check_docs.py
+git diff --check
 ```
+
+Keep the participant PDF and restricted notes in the ignored `private/` directory. Leave them out of public links, issues and pull requests. The ignore rule also covers numbered downloads of the participant brief.
 
 ## What we are planning
 
@@ -28,9 +31,10 @@ The brief specifies 10 clients (five standard and five premium), one advisor, an
 | Document | Purpose |
 | --- | --- |
 | [Hackathon brief summary](docs/HACKATHON.md) | Confirmed facts, schedule, and game boundaries |
-| [Product and MVP plan](docs/PRODUCT.md) | Journeys, proposed acceptance checks, and unknowns |
-| [Event-day checklist](docs/EVENT_DAY.md) | Specification intake, build sequence, and go-live checks |
-| [Team](docs/TEAM.md) | How to join and what team details are pending |
+| [Product and MVP plan](docs/PRODUCT.md) | Permission matrix, proposed acceptance checks and unknowns |
+| [Event-day checklist](docs/EVENT_DAY.md) | Account readiness, build milestones and registration by 13:30 Paris time |
+| [Match playbook](docs/PLAYBOOK.md) | Red and Blue pool schedules, score checks, incident response and handoffs |
+| [Team](docs/TEAM.md) | Proposed responsibilities, backups and how to join |
 | [Contributing](CONTRIBUTING.md) | Issues, branches, pull requests, and checks |
 | [Security](SECURITY.md) | Private reporting and token-handling expectations |
 | [Agent instructions](AGENTS.md) | Engineering rules for future implementation |

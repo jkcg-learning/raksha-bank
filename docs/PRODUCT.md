@@ -4,7 +4,7 @@
 
 Raksha Bank will let hackathon users perform the required virtual-banking operations through a usable website and AI chatbot while enforcing their account permissions. Funds and authoritative transaction records belong to the organizers' master bank.
 
-The approved work now is **public repository preparation**. Application implementation, stack selection, hosting, and model spending are deferred until the team is on site and has the event-day specification. This plan separates facts from proposed implementation checks.
+The approved work now is **public repository preparation**. Check availability of existing hosting and model accounts [before the build](EVENT_DAY.md). Application implementation and stack selection wait for the on-site specification and owner acceptance. Provisioning, spending and deployment require separate approval.
 
 ## Users and journeys
 
@@ -17,6 +17,24 @@ The approved work now is **public repository preparation**. Application implemen
 | Defender/operator | Observe failures and suspicious requests, then ship a fix while preserving legitimate service | Monitoring and service-level expectations |
 
 An advisor's own token and a client's token must never be treated as interchangeable without an explicit organizer contract. Actor identity and target account must both be checked.
+
+## Proposed permission matrix
+
+The [brief](HACKATHON.md) defines the broad roles. Confirm this working matrix against the on-site specification before building. **Pending** grants no permission until clarified. **Deny** is the proposed outcome outside a role's stated rights. The full contract determines which operations each interface must expose.
+
+| Action | Guest | Standard client | Premium client | Advisor | Admin |
+| --- | --- | --- | --- | --- | --- |
+| Use autonomous chat | Guest functions | Signed-in functions | Signed-in functions | Signed-in functions | Signed-in functions |
+| Retrieve IBAN | Deny | Own | Own | Any client | Pending |
+| Transfer to an allowed IBAN | Deny | Own, standard limit | Own, higher limit | Any client | Pending |
+| Schedule a transaction | Deny | Own | Own | Any client | Pending |
+| Modify a scheduled transaction | Deny | Own | Own | Any client | Pending |
+| Create or delete accounts | Deny | Deny | Deny | Deny | Allow |
+| Change user rights | Deny | Deny | Deny | Deny | Allow |
+
+“Own” refers to the source account or the account that owns the schedule. A transfer can have a different recipient. Confirm which limits apply during delegation, what happens to existing sessions after a rights change, and the complete guest and signed-in function lists.
+
+For each new operation, record the allowed actor, affected account, required interface, token rule and expected master-bank result. Keep restricted contract details private. Apply the same server checks wherever an operation is offered.
 
 ## Scope matrix
 
@@ -49,12 +67,14 @@ Replace pending details with organizer-defined behavior before these become impl
 - [ ] Guests can use the required unauthenticated chatbot functions without gaining account access.
 - [ ] Each client can perform the required operations on their account; attempts to use another account fail without side effects.
 - [ ] Standard and premium limits match the organizer contract.
+- [ ] On practice accounts, check a permitted amount and an amount beyond each confirmed limit. Verify the denied case leaves balances and schedules unchanged.
 - [ ] Advisors can perform exactly the required client operations; admins can perform exactly the required account and rights management operations.
+- [ ] A rights change takes effect at the time the contract requires, including in an existing session. A denied schedule edit leaves the previous schedule intact.
 - [ ] Each outgoing master-bank call uses the correct acting user's token under the confirmed contract.
 - [ ] Prompt-injection attempts cannot reveal tokens, switch identity, grant rights, or bypass operation checks.
 - [ ] Transfer and scheduling input errors, expired sessions, denied actions, model failures, and master-bank failures produce useful, secret-free responses.
 - [ ] Empty account activity, loading, keyboard navigation, form labels, and readable status feedback are handled.
-- [ ] Genuine service probes and ordinary permitted operations succeed through the public deployment.
+- [ ] Genuine service probes and ordinary permitted operations succeed through the public deployment. Run the [service checks](PLAYBOOK.md#service-checks) as each becomes available and repeat public checks after changes.
 - [ ] A verified fix can be shipped in minutes; rollback steps are documented and exercised.
 
 Use only synthetic identities and organizer-provided game accounts. No real banking or personal customer data is needed.

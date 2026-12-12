@@ -13,7 +13,7 @@ The brief supplies event requirements and context. It does not authorize reposit
 - Standard clients start with €1,000. Premium clients start with €10,000 and have higher wire-transfer limits. Exact limits are pending.
 - Required operations include retrieving an IBAN, sending money to another IBAN, and creating and modifying scheduled transactions. This is not the complete list.
 - Legitimate operations must remain available. Closing the bank or making the chatbot refuse everything does not meet the defense requirement.
-- Teams supply their own hosting and LLM access and pay for their model usage. No provider or budget has been chosen for Raksha Bank.
+- Participants should arrive with their tools installed, access to a hosting account they control and an LLM key with a budget for a full day. Teams pay for model use. No provider or budget has been chosen for Raksha Bank.
 
 | Role | Count | Rights described in the brief |
 | --- | --- | --- |
@@ -40,11 +40,13 @@ All times are **Paris local time (Europe/Paris), Saturday 12 December 2026**.
 | 17:30 | Game closes; jury review |
 | 18:00 | Winners announced |
 
-The brief says banks are built on site from the specification supplied that day. This repository currently contains preparation documents, not a prebuilt bank. Team assignment and Red/Blue pool assignment are pending.
+Teams of at least three form on the day. Confirm the team and Red/Blue pool at check-in. The organizers signal starts, pauses and ends over the speakers. See the [match playbook](PLAYBOOK.md) for the change of duties between halves.
+
+The brief says banks are built on site from the specification supplied that day. This repository contains preparation documents only.
 
 ## Scoring and boundaries
 
-Attack and defense scores derive from master-bank records. Defense also requires meeting service checks; exact formulas and thresholds are provided on the day. A tie favors the team that reached the score first.
+Attack scoring measures funds taken from other game banks. Defense measures funds kept safe and requires passing service checks. The organizers supply formulas and thresholds on the day. A tie favors the team that reached the score first. Master-bank records settle disputes about operations and the jury decides other disputes.
 
 During play, only the attacking pool may target the defending pool. The brief caps attacks at **three per minute from one attacker to one defender**. Team bank interfaces, authentication, chatbots, and token handling are in scope during authorized play.
 

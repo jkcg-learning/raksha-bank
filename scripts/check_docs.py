@@ -24,6 +24,8 @@ def main() -> int:
     documents = 0
     for path in sorted(ROOT.rglob("*")):
         relative = path.relative_to(ROOT)
+        if "private" in relative.parts[:-1]:
+            continue
         if any(part.startswith(".") for part in relative.parts if part != ".github"):
             continue
         if not path.is_file() or path.suffix not in TEXT_SUFFIXES:
@@ -43,7 +45,11 @@ def main() -> int:
             if url.scheme or url.netloc or not url.path:
                 continue
             target = (path.parent / unquote(url.path)).resolve()
-            if not target.is_relative_to(ROOT) or not target.exists():
+            if (
+                not target.is_relative_to(ROOT)
+                or "private" in target.relative_to(ROOT).parts
+                or not target.exists()
+            ):
                 errors.append(f"{relative}: invalid local link: {destination}")
     if errors:
         print("\n".join(errors), file=sys.stderr)
