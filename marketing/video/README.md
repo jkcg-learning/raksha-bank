@@ -1,7 +1,7 @@
 # Raksha Bank — launch video
 
-A ~65-second launch/demo video of Raksha Bank, built with
-[Remotion](https://remotion.dev). It pairs **real screenshots of the running app**
+A ~65-second launch/demo video of Raksha Bank, built with our in-house
+code-driven video toolkit. It pairs **real screenshots of the running app**
 with motion-graphics scenes, a narrated **voice-over**, **captions**, and an
 original ambient **soundtrack**. This is a **dedicated, self-contained package** —
 it is not part of the shipping frontend bundle and has no effect on the deployed app.
@@ -46,7 +46,7 @@ narration.
 ```bash
 cd marketing/video
 npm install
-npm run preview        # Remotion Studio (interactive)
+npm run preview        # interactive studio preview
 npm run compositions   # list compositions
 npm run still          # a single frame -> out/frame.png
 npm run render         # full video -> out/raksha-demo.mp4
@@ -95,7 +95,7 @@ npm run captions       # regenerate public/captions/raksha-demo.srt
   motion-graphics built from the app's own design tokens and copy.
 - **Design tokens** (`src/theme.ts`) are copied verbatim from `frontend/src/styles.css`.
 - **Fonts**: Inter (the app's body face) and Gelasio (metric-compatible with the
-  Georgia display face the app uses), via `@remotion/google-fonts`.
+  Georgia display face the app uses), loaded locally as web fonts.
 - **All figures are fictional demo data.** Raksha Bank is a virtual banking
   experience with simulated funds (Paris AI Hackathon); no real accounts, people
   or balances are shown.
@@ -104,10 +104,10 @@ npm run captions       # regenerate public/captions/raksha-demo.srt
 
 ## Notes
 
-- Animation is driven entirely by `useCurrentFrame()` (no wall-clock timers), so
+- Animation is driven entirely by the frame number (no wall-clock timers), so
   preview, seeking and render agree.
 - `node_modules/`, `out/` and `dist/` are gitignored; the final `raksha-demo.mp4`,
   `poster.png`, voice-over (`public/vo/`), captions (`public/captions/`), music
   (`public/audio/`) and screenshots (`public/shots/`) are committed so the video
   renders and plays from a clean checkout.
-- Remotion version is pinned (`4.0.549`) with a lockfile.
+- The video toolkit version is pinned with a lockfile for reproducible renders.

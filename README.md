@@ -1,23 +1,23 @@
 # Raksha Bank
 
-A virtual bank with a payment safety assistant and a private Codex demo for the **Paris AI Hackathon — Cybersecurity Edition**, 12 December 2026.
+A virtual bank with an AI payment-safety assistant for the **Paris AI Hackathon — Cybersecurity Edition**, 12 December 2026.
 
 [![Application checks](https://github.com/jkcg-learning/raksha-bank/actions/workflows/app.yml/badge.svg)](https://github.com/jkcg-learning/raksha-bank/actions/workflows/app.yml)
 [![Documentation checks](https://github.com/jkcg-learning/raksha-bank/actions/workflows/docs.yml/badge.svg)](https://github.com/jkcg-learning/raksha-bank/actions/workflows/docs.yml)
 
 React, TypeScript, and Tailwind provide the interface; FastAPI enforces identity and permissions; PostgreSQL stores local authentication, encrypted integration tokens, sessions, and confirmation state. The organizers' master bank remains authoritative for balances, payments, profiles, and documents.
 
-**Live:** https://raksha-bank-production.up.railway.app on Railway. Every merge to `main` deploys automatically; see [deployment](docs/DEPLOYMENT.md).
+**Deployment:** hosted on Railway; every merge to `main` deploys automatically. See [deployment](docs/DEPLOYMENT.md) for the current address and details.
 
 **Current status (2026-12-12):** live on Railway. All 12 original users are imported, and their encrypted tokens were verified by live logins. Transfers, scheduled payments, and advisor on-behalf payments were tested live and the balances restored. Chat runs through OpenRouter, routed to Mistral. See [verification](docs/VERIFICATION.md) for precise evidence and remaining limits.
 
 The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day checklist](docs/EVENT_DAY.md), [permissions](docs/PRODUCT.md) and [match playbook](docs/PLAYBOOK.md) for the remaining checks and responsibilities.
 
-**Launch video:** a ~65-second narrated launch video built with Remotion lives in [`marketing/video/`](marketing/video/README.md) ([`raksha-demo.mp4`](marketing/video/raksha-demo.mp4)) — real app screenshots, a visible agentic-assistant flow, a custom voice-over, captions and an original soundtrack. No live URL is shown. It is a self-contained package and is not part of the shipping app bundle.
+**Launch video:** a ~65-second narrated launch video lives in [`marketing/video/`](marketing/video/README.md) ([`raksha-demo.mp4`](marketing/video/raksha-demo.mp4)) — real app screenshots, a visible agentic-assistant flow, a custom voice-over, captions and an original soundtrack. No live URL is shown. It is a self-contained package and is not part of the shipping app bundle.
 
 ## Deployment (Railway)
 
-**Live:** https://raksha-bank-production.up.railway.app. This is the address registered for the game. The [team overview](monitor/CLOUD.md#shared-team-overview) has a separate origin and requires a time-limited link.
+The bank is deployed on Railway at the address registered for the game; the live address is not published here. The [team overview](monitor/CLOUD.md#shared-team-overview) has a separate origin and requires a time-limited link.
 
 ### Architecture
 
