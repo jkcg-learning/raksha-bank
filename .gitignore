@@ -1,0 +1,22 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# Local tools and caches
+.DS_Store
+.idea/
+.vscode/
+.codegraph/
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+dist/
+coverage/
+
+# Keep private organizer material outside the public tree
+private/

@@ -1,0 +1,20 @@
+# Security
+
+Raksha Bank is currently a documentation-only preparation repository, with no deployed bank or chatbot. Application security controls and incident procedures must be implemented and verified when building begins.
+
+## Report a vulnerability privately
+
+Use [GitHub private vulnerability reporting](https://github.com/jkcg-learning/raksha-bank/security/advisories/new) for this repository. Do not disclose a token, working exploit against another team, account credentials, or private user data in a public issue or pull request. Provide sanitized reproduction details and affected commit references.
+
+If the private reporting form is unavailable, contact the repository owner through your existing private team channel and request a secure reporting route. No email address or response-time commitment has been established.
+
+## Implementation expectations
+
+- Keep master-bank tokens and model keys on the server, separated by authenticated identity and never exposed to the model or browser.
+- Enforce account ownership, current roles, and operation validation outside the LLM.
+- Treat retrieved text, chat messages, model outputs, and tool arguments as untrusted input.
+- Redact credentials and avoid retaining personal data or full chat transcripts by default.
+- Confirm master-bank mutation and retry semantics before executing transfers or scheduled-operation changes.
+- Rotate or revoke exposed credentials immediately through the provider or organizers; removing a file does not erase Git history.
+
+Refer to the [event-day checklist](docs/EVENT_DAY.md) for missing contracts and the [brief summary](docs/HACKATHON.md) for authorized play boundaries. A public repository does not grant permission to test a live service or attack organizer infrastructure.

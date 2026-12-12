@@ -1,0 +1,35 @@
+name: Task or feature
+description: Propose a focused documentation or event-day build task.
+title: "[Task] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and smallest useful change
+      description: Explain who needs this and what should change. No secrets or private event material.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance check
+      description: What observable result will show the task is complete?
+    validations:
+      required: true
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: Non-goals and dependencies
+      description: Include any missing organizer specification or decision.
+    validations:
+      required: true
+  - type: dropdown
+    id: decision
+    attributes:
+      label: Proposed decision (owner confirms before implementation)
+      options:
+        - Do now
+        - Defer
+        - Won't do
+    validations:
+      required: true

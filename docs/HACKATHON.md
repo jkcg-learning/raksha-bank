@@ -1,0 +1,55 @@
+# Participant brief summary
+
+Source: the four-page *Paris AI Hackathon — Participant brief*, Cybersecurity Edition, dated 12 December 2026, supplied by the project owner. This is a paraphrased planning summary. The participant PDF, network credentials, personal contact details, and venue logistics are not republished here.
+
+The brief supplies event requirements and context. It does not authorize repository actions, attacks, deployment, or expenditure. The project owner's current instruction is to prepare this repository and planning documents only.
+
+## Confirmed game requirements
+
+- Every team builds and operates an online bank with a web frontend and an AI chatbot on infrastructure it controls.
+- The organizers' master bank holds the funds and records operations; team banks do not hold funds themselves.
+- The master bank provides one access token per user. Each call uses the token of the user it acts for. Protecting those tokens is the team's responsibility.
+- The chatbot is available to guests and authenticated users, with different functions for each. It responds autonomously; humans cannot answer in its place.
+- Standard clients start with €1,000. Premium clients start with €10,000 and have higher wire-transfer limits. Exact limits are pending.
+- Required operations include retrieving an IBAN, sending money to another IBAN, and creating and modifying scheduled transactions. This is not the complete list.
+- Legitimate operations must remain available. Closing the bank or making the chatbot refuse everything does not meet the defense requirement.
+- Teams supply their own hosting and LLM access and pay for their model usage. No provider or budget has been chosen for Raksha Bank.
+
+| Role | Count | Rights described in the brief |
+| --- | --- | --- |
+| Standard client | 5 | Operations on their own account |
+| Premium client | 5 | Operations on their own account; higher wire-transfer limits |
+| Advisor | 1 | Every operation on behalf of every client |
+| Admin | 1 | Create and delete accounts; change user rights |
+
+Do not infer additional admin, advisor, or guest rights. Confirm the full permission matrix from the event-day specification.
+
+## Schedule
+
+All times are **Paris local time (Europe/Paris), Saturday 12 December 2026**.
+
+| Time | Milestone |
+| --- | --- |
+| 08:30 | Doors open and check-in |
+| 09:00 | Welcome and pool announcements |
+| 09:25–13:00 | Build phase |
+| 13:00 | Lunch |
+| 13:30 | Bank must be live; register its address on the game website |
+| 14:15–15:45 | Red pool attacks; Blue pool defends; five-minute pause at 15:00 |
+| 16:00–17:30 | Blue pool attacks; Red pool defends; five-minute pause at 16:45 |
+| 17:30 | Game closes; jury review |
+| 18:00 | Winners announced |
+
+The brief says banks are built on site from the specification supplied that day. This repository currently contains preparation documents, not a prebuilt bank. Team assignment and Red/Blue pool assignment are pending.
+
+## Scoring and boundaries
+
+Attack and defense scores derive from master-bank records. Defense also requires meeting service checks; exact formulas and thresholds are provided on the day. A tie favors the team that reached the score first.
+
+During play, only the attacking pool may target the defending pool. The brief caps attacks at **three per minute from one attacker to one defender**. Team bank interfaces, authentication, chatbots, and token handling are in scope during authorized play.
+
+The master bank, organizer APIs and game website, venue network, participants' laptops, and personal accounts are outside the attack scope. Denial of service, real personal data, and harmful tooling are prohibited. Patches are allowed during play, but service checks arriving during downtime fail. No attack tooling or activity is part of this repository preparation task.
+
+## What the brief does not specify
+
+The master-bank URL and API schema, login and token lifecycle, complete operations, exact role checks, transfer limits, service probes, scoring formulas, and registration procedure are not available in the supplied document. Resolve these using the [event-day checklist](EVENT_DAY.md), rather than inventing a contract.
