@@ -20,6 +20,7 @@ from sandbox import (
     RECIPIENT,
     VENDOR,
     iban,
+    model_reply,
     sandbox,
 )
 
@@ -62,7 +63,7 @@ class Report:
             with Path(path).open("a", encoding="utf-8") as file:
                 print("###", summary, file=file)
                 print(
-                    "Local ledger and scripted model. Times cover whole steps.\n",
+                    "Local synthetic ledger. Times cover whole steps.\n",
                     file=file,
                 )
                 print(
@@ -142,6 +143,7 @@ def exercise(page, url, ledger, report):
             and ledger.balances["client"] == before
         )
         if decline:
+            assert "recent payment matches" in preview
             chat("No", "cancelled")
             assert (
                 ledger.transfer_attempts == len(ledger.transfers) == prior
@@ -159,8 +161,16 @@ def exercise(page, url, ledger, report):
             expect(button(action)).to_be_visible()
 
     with report.check(2, "Guest registration guidance", chat=True):
+        button("Ask Raksha").click()
+        expect(page.get_by_label("Message Raksha")).to_be_visible()
         reply = chat(ASK_SIGNUP, "Sign up")
         assert "reference iban" in reply.lower()
+        chat(
+            "My supplier changed their bank details. Is this a scam?",
+            "Verify changed payment details",
+        )
+        expect(page.locator(".chat-signal")).to_be_visible()
+        expect(button("Confirm")).to_have_count(0)
         close_chat()
 
     with report.check(3, "Original client login"):
@@ -229,6 +239,11 @@ def exercise(page, url, ledger, report):
         assert ledger.profiles["client"]["phone"] == "0000000042"
 
     with report.check(10, "Review and confirm invoice in chat", chat=True):
+        before = ledger.transfer_attempts
+        review = chat("Check my latest invoice", VENDOR)
+        assert "No payment was prepared" in review
+        expect(button("Confirm")).to_have_count(0)
+        assert ledger.transfer_attempts == before
         chat_payment(ASK_INVOICE, VENDOR, 1230)
 
     with report.check(11, "Review and confirm direct chat transfer", chat=True):
@@ -285,12 +300,23 @@ def exercise(page, url, ledger, report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--recurring", action="store_true", help="Only run checks 1–7")
+    parser.add_argument(
+        "--codex",
+        action="store_true",
+        help="Use the local ChatGPT sign-in for live Codex classification",
+    )
     args = parser.parse_args()
+    driver = model_reply
+    if args.codex:
+        from raksha.codex_local import CodexLocal
+
+        driver = CodexLocal()
+        print("Using real Codex with the synthetic bank.", flush=True)
     if not __debug__:
         raise RuntimeError("Run without Python optimization so assertions are active")
     report = Report(7 if args.recurring else 16)
     try:
-        with sandbox() as (url, ledger), sync_playwright() as pw:
+        with sandbox(driver=driver) as (url, ledger), sync_playwright() as pw:
             browser = pw.chromium.launch()
             try:
                 page = browser.new_page(timezone_id="UTC", service_workers="block")

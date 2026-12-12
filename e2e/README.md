@@ -18,6 +18,10 @@ PYTHONPATH=backend .venv/bin/python e2e/acceptance.py --recurring
 
 On Linux the browser may also need system libraries. The [CI job](../.github/workflows/qa.yml) uses Playwright's `--with-deps` installer on a disposable runner. Rebuild after UI changes. Keep the browser path export in the shell that runs the checks.
 
+## Opt-in Codex verification
+
+After installing Chromium as above, `make codex-check` or `PYTHONPATH=backend .venv/bin/python e2e/acceptance.py --codex` uses real Codex classification for synthetic prompts, including supplier safety and a read-only invoice check. This uses the operator's ChatGPT plan. The default CI command stays scripted. See [the demo guide](../docs/CHAT_SECURITY.md).
+
 ## What runs
 
 Chromium drives the built React app served alongside FastAPI on a random loopback port. The application handles authentication, permissions, invoice parsing, payment previews and confirmations. Each run has an ephemeral SQLite database, generated credentials and a synthetic HTTP ledger. Scripted model outputs exercise the chat workflow without calling Mistral. There is no remote target option.

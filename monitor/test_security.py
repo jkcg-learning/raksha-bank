@@ -225,7 +225,7 @@ def test_signal_thresholds_and_action_guidance():
     for _ in range(5):
         window.record("/api/session", "GET", 200, signals.Signals(flags=set(RULES)))
     rows = detections({"security": window.snapshot().model_dump()})
-    assert len(rows) == 18
+    assert len(rows) == len(RULES) == 21
     for row in rows:
         assert row["count"] == 5
         assert row["state"] == RULES[row["id"]][2]
@@ -251,3 +251,51 @@ def test_trace_caps_errors_and_never_captures_arguments():
     assert "PRIVATE_MARKER" not in snapshot.model_dump_json()
     assert len(snapshot.entries[0].spans) == 12
     assert all(not span.ok for span in snapshot.entries[0].spans)
+
+
+def test_guard_uses_the_dashboard_window_without_reading_exported_files(tmp_path):
+    from raksha.monitor import Monitor
+
+    path = tmp_path / "report.json"
+    app = FastAPI()
+    guard = app.state.monitor = Monitor()
+
+    @app.get("/api/account")
+    def high_signal():
+        signals.flag("credential")
+        return {"message": "PRIVATE_MARKER"}
+
+    with (
+        patch("monitor.observe.PUBLISH_INTERVAL", 0.02),
+        TestClient(attach(app, path, lambda _: None)) as client,
+    ):
+        assert client.get("/api/account").status_code == 200
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            data = read_summary(path)
+            if data and data["protection"]["flagged"]:
+                break
+            time.sleep(0.01)
+        assert data["security"]["counts"]["credential"] == 1
+        assert data["protection"]["flagged"] == 1
+        assert data["protection"]["interval"] == 2
+        assert data["protection"]["holds"] == 0
+        assert "PRIVATE_MARKER" not in json.dumps(data)
+    path.write_text("{}")
+    assert guard.protection()["interval"] == 2
+    with patch("raksha.monitor.time.time", return_value=time.time() + 25):
+        assert guard.protection()["interval"] == 10
+        assert guard.protection()["assessed"] is None
+        assert guard.protection()["flagged"] is None
+
+
+def test_session_and_scan_controls_are_independent():
+    from raksha.monitor import Monitor
+
+    guard = Monitor(pauses=False, adaptive=False)
+    guard.assess(flagged=3, critical=True)
+    for _ in range(10):
+        assert not guard.observe(None, "confirmation", "never-used")
+    assert guard.protection()["interval"] == 10
+    assert guard.protection()["holds"] == 0
+    assert not guard.protection()["pauses_enabled"]

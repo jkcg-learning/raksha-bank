@@ -2,6 +2,14 @@
 
 Recorded 12 December 2026. A passing build is not a complete organizer acceptance pass.
 
+## Local Codex and security dashboard
+
+On local `main` at `4b98efe` with the chatbot changes, `make check` passed 118 backend and 12 frontend tests. All 16 browser journeys passed with scripted replies and again with the signed-in Codex CLI 0.177.3. The final Codex run used English synthetic prompts, including supplier safety, read-only invoice inspection, a separate confirmation and advisor cancellation. The bank was an in-memory synthetic ledger with SQLite application state. No organizer transfer or Mistral call ran.
+
+The monitor suite passed 48 tests. Its browser check covered four scripted guest cases, the alert, log and trace views, refresh and mobile widths. A separate browser run verified recurring scan timestamps, redaction of synthetic input, a session pause, admin access and the Codex triage path. A mobile check at 390 × 844 verified warning placement, cancellation and absence of horizontal overflow. The local host and forwarded-header guards were checked.
+
+Coverage excludes live provider multilingual accuracy, real-bank booking, PostgreSQL races, multi-worker aggregation, host intrusion detection and production load. See [chat security](CHAT_SECURITY.md) for scope and residual risks.
+
 ## Payment review branch
 
 - After integrating the runtime changes from PR #11, `make check` passed with 66 backend tests and 12 frontend tests. The checks included lint, formatting, types, a production web build, documentation and secret scanning.

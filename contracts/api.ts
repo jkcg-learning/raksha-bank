@@ -9,6 +9,8 @@ export interface SessionInfo {
   user: User | null;
   csrf_token: string;
   chat_available: boolean;
+  demo: boolean;
+  payment_hold_until: number | null;
 }
 export interface Account {
   account_id: string;
@@ -38,6 +40,24 @@ export interface TransferReceipt {
 }
 export interface ChatResponse {
   message: string;
-  confirmation?: Draft;
+  warning: boolean;
+  source?: 'invoice' | 'message';
+  balance_minor?: number;
+  retain_review?: boolean;
+  confirmation?: Draft & {
+    from_account_id: string;
+    client: User;
+    expires_at: number;
+    instructions: string;
+    document?: { document_id: string; label: string; created_at: string };
+  };
   refresh?: boolean;
+}
+
+export interface SecuritySummary {
+  last_scan: number | null;
+  events: number;
+  holds: number;
+  closed_reviews: number;
+  recent: { event: string; at: number }[];
 }

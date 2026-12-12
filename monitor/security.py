@@ -84,7 +84,7 @@ RULES = {
         1,
         "warning",
         "Likely instruction overrides or secret requests in chat or the first 16,384 characters of an uploaded or selected invoice. English, French and Chinese phrase rules can miss variants or flag quotations.",
-        "Review model and authorization spans. A phrase match alone never blocks a user or proves that a tool ran.",
+        "Review model and authorization spans. A match does not prove that a tool ran. Repeated direct instructions to bypass checks can pause payments in the originating session.",
     ),
     "model": (
         "Invalid model output",
@@ -127,6 +127,27 @@ RULES = {
         "failed",
         "The application stored an unknown payment result after submission. The transfer may have been booked even though confirmation failed.",
         "Check the ledger before acting. The application holds that draft and will not submit it again.",
+    ),
+    "draft": (
+        "Payment reviews opened",
+        None,
+        "info",
+        "New web and chat payment drafts, excluding read-only invoice checks.",
+        "Compare with booked transfers and review conflicts. A draft by itself moves no money.",
+    ),
+    "risk": (
+        "Payment warnings",
+        1,
+        "warning",
+        "A review or invoice check found urgency, changed details, a large share of available funds or a recent matching payment.",
+        "Check the supplier and reconcile recent payments independently. This is a review signal only.",
+    ),
+    "pause": (
+        "Session payment pauses",
+        1,
+        "warning",
+        "The API paused payments for one verified session following repeated violations. The count covers new pauses, not currently active sessions.",
+        "Review the related traces. Other sessions continue normally. An expired pause does not reinstate discarded reviews.",
     ),
     "contained": (
         "Automatic safeguards",

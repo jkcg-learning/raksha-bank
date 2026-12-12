@@ -1,6 +1,12 @@
 # Raksha security operations dashboard
 
-The agent checks one Raksha application, evaluates guest chat on request and records latency, failures and recoveries. It uses deterministic checks. It has no model client, provider key, transfer tool, auto-remediation or outbound alert channel.
+The agent checks one Raksha application, evaluates guest chat on request and records latency, failures and recoveries. It uses deterministic checks. The operator server has no provider key or payment authority. The API protection loop consumes the same in-memory signals. Its session-level enforcement is independent of dashboard availability.
+
+## Run with Codex
+
+Use [the trusted local demo](../docs/CHAT_SECURITY.md) to start the synthetic bank with real Codex and this dashboard together. `make codex` prints both loopback URLs. Guest probes that would call Codex are off. Passive observation and the homepage and health probes continue with the dashboard closed. The demo uses a temporary summary under `.raksha-demo/`.
+
+**Automatic protection** shows last scan, review interval, total session pauses and stale reviews closed since startup. Every five seconds the observer shares category counts and severity in memory. Fresh critical alerts increase the review scan cadence from ten seconds to two after the current wait. Unavailable data is shown as unverified. Only repeated verified session violations can trigger a session pause. An admin can ask chat to review security activity. In the Codex demo only the highest-severity allowlisted category counts can be submitted for ranking. The bank selects the advice shown. No dashboard file, chat suggestion or exported trace can authorize a banking action.
 
 ## Preview with no game credentials
 
@@ -58,6 +64,7 @@ The observer replaces `private/monitor-summary.json` every five seconds. The API
 | Administration | Any successful admin creation or update, including limits, category, status and closure |
 | Chat and content | Suspected instruction manipulation in chat or invoice text, invalid model output or a recognized credential risk |
 | Payments | A review conflict, three new completed transfers, an unexplained balance drop or an unconfirmed outcome |
+| Payment reviews and warnings | Drafts created, suspicious payment details and new session pauses. A read-only check can warn without creating a draft |
 | Automatic safeguards | Informational count of requests with credential masking, translation fallback for suspected secrets, sensitive-field removal or a held payment |
 
 These are worker-wide triage thresholds. Users share the same counters. They cannot establish intent, distinguish one user from many, or detect all penetration attempts. The observer has no visibility into host processes, network traffic outside the API worker, proxy rejections or provider internals. It does not suspend accounts, reverse funds or deploy fixes.
@@ -69,7 +76,7 @@ These are worker-wide triage thresholds. Users share the same counters. They can
 - **Traces** show up to 12 completed identity, bank, model and payment stages per request. Bars include start offsets and durations. Nested stages can overlap. A red bar marks an exception or rejected request. The browser shows a short trace reference and keeps the selected request while it remains available.
 - **Local processing** checks bounded text for selected English, French and Chinese phrases and masks recognized credential formats in chat before classification. These heuristics have both false positives and blind spots. The observer compares integer balances in memory for up to 512 accounts over five minutes, using process-specific keyed digests. It deducts locally observed completed transfers and discards overlapping baselines. Scheduled and external payments can explain a difference. Neither balance values nor account digests enter the snapshot.
 
-The latest non-demo snapshot may remain on disk after shutdown. Keep the ignored directory private. A restart resets the in-memory windows. No public bank endpoint is added. Normal bank storage and provider retention policies still apply.
+The latest non-demo snapshot may remain on disk after shutdown. Keep the ignored directory private. A restart resets the in-memory windows. The separate bank endpoint `GET /api/admin/security` requires a verified admin and returns only bounded activity metadata. Normal bank storage and provider retention policies still apply.
 
 ## Switching providers
 
