@@ -1,5 +1,18 @@
 # Raksha Bank: blue-team defense report
 
+## Pass 3 (2026-12-12, before half 1)
+
+- **Scope:** the organizer kit (README, spec, openapi), the team portal (read-only, onboarding checklist), and the pass-2 open items. No original-user money moved during a half.
+- **Portal:** address registered, home check PASS, 7 of 8 onboarding steps done. Step 6 (a transfer by a sign-up user) is run with a dedicated sign-up user funded before the half and refunded.
+- **Spec:** unchanged since the morning. IBAN checks are mod-97 only, as the kit requires.
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| P3-01 | Medium | Money moved from original users into accounts opened by sign-up **in our bank** counts for the attacker (kit §5). Attackers will sign up here with a team IBAN as reference. | Open (#26). Monitor, do not block: organizer checks also act as sign-up users and their destinations are unknown. |
+| P3-02 | Medium | Step-up password for large transfers (owner decision, #26) is not built. The master bank's 5-minute limit (EUR 200 standard, EUR 2,000 premium) is the backstop. | Deferred to the 15:45 reset window: it touches hotspot files and every merge deploys. |
+| P3-03 | Low | After each reset, sign-up users in our database keep dead tokens; their logins fail at `/v1/me`. | Open. Clean between halves. |
+| P3-04 | Info | Harness hygiene: no agent settings, hooks or MCP config are tracked; `.claude/` is excluded locally; no secret in agent config. | OK. |
+
 ## Pass 2 (2026-12-12)
 
 - **Target:** `origin/main` at `cfc6db2`, branch `security/bluepass-2`, PR refs #52.
@@ -25,9 +38,9 @@
 | P2-03 | Medium | `frontend/nginx.conf.template` (live response had no HSTS) | Downgrade on first visit; no feature restrictions. | **Fixed:** HSTS, `Permissions-Policy`, `Cross-Origin-Opener-Policy`. |
 | P2-04 | Low | `main.py:328-329` | A non-numeric `Content-Length` raised an unhandled 500. | **Fixed:** 413. Test `test_malformed_content_length_is_refused_not_crashed`. |
 | APP-07 | Low | `main.py:748-752` | A percent-encoded `?`, `#` or space in the admin user ID could rewrite the upstream rights-change path or query. | **Fixed:** strict ID pattern. Tests `test_admin_update_rejects_path_tricks`, `test_admin_update_still_reaches_the_selected_user`. |
-| P2-05 | Medium | `main.py` `authenticated` | No per-user limit on authenticated routes. Each request makes at least one blocking `/v1/me` call, so a free signup account can amplify load on the shared master-bank token path and thread pool. | Open. Add a generous per-actor bucket (for example 300 per minute) after checking the browser's polling rate. |
-| P2-06 | Medium | `pdf.py:13`, `main.py` `pdf_preview` | One PDF slot per process. One account at 6 previews per minute, each up to 12 seconds, can keep the preview busy (`pdf_busy`) for everyone. Not an organizer journey. | Open. Add a per-IP bucket and lower the per-actor limit to 3 per minute. |
-| P2-07 | Medium | `main.py` `session_info` | Each cookieless `GET /api/session` inserts a session row. Rows are never purged (APP-04). | Open. Purge expired rows on the monitor timer. |
+| P2-05 | Medium | `main.py` `authenticated` | No per-user limit on authenticated routes. Each request makes at least one blocking `/v1/me` call, so a free signup account can amplify load on the shared master-bank token path and thread pool. | **Fixed (pass 3, #59):** 300 requests per minute per account, checked before `/v1/me`. The browser does not poll. |
+| P2-06 | Medium | `pdf.py:13`, `main.py` `pdf_preview` | One PDF slot per process. One account at 6 previews per minute, each up to 12 seconds, can keep the preview busy (`pdf_busy`) for everyone. Not an organizer journey. | **Fixed (pass 3, #59):** 6 per minute per IP and 3 per minute per account. |
+| P2-07 | Medium | `main.py` `session_info` | Each cookieless `GET /api/session` inserts a session row. Rows are never purged (APP-04). | **Fixed (pass 3, #59):** the 10-second sweep deletes expired sessions, login delays and rate windows. |
 | P2-08 | Low | `main.py` `signup` | `409 username_taken` reveals whether a username exists (bounded by 5 per hour per IP). | Open. |
 | P2-09 | Low | `bootstrap.py:29-31` | A signup that takes an original username before import makes the importer skip that original user. Originals are already imported in production. | Open. Reserve original usernames before opening signup in a new environment. |
 | P2-10 | Low (unverified) | `.railway/railway.ts` `TRUSTED_PROXY_HOPS: "3"` | Verified from normal traffic only. If the Railway edge ever forwarded a client-supplied entry without adding its own, a spoofed `X-Forwarded-For` would pick the rate-limit bucket. | Open. Verify once with a spoofed header from a team machine. |

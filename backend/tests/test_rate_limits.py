@@ -242,3 +242,56 @@ def test_malformed_content_length_is_refused_not_crashed(bank: Any) -> None:
     result = client.post("/api/logout", headers=headers, content=b"{}")
     assert result.status_code == 413
     assert login(client, "a")
+
+
+def test_one_account_cannot_monopolize_authenticated_routes(bank: Any, monkeypatch: Any) -> None:
+    # P2-05: per-actor bucket; another account is unaffected.
+    clock = Mock()
+    clock.time.return_value = int(time.time() // 60) * 60 + 59.9
+    monkeypatch.setattr(raksha_main, "time", clock)
+    monkeypatch.setattr(raksha_main, "ACTOR_REQUESTS_PER_MINUTE", 3)
+    client, _, _ = bank
+    headers = login(client, "a")
+    statuses = [client.get("/api/account", headers=headers).status_code for _ in range(4)]
+    assert statuses == [200, 200, 200, 429]
+    client.cookies.clear()
+    other = login(client, "b")
+    assert client.get("/api/account", headers=other).status_code == 200
+
+
+def test_sweep_purges_expired_sessions_and_login_delays(bank: Any) -> None:
+    # P2-07: cookieless requests cannot grow tables without bound.
+    from raksha.db import BrowserSession
+
+    client, app, _ = bank
+    with app.state.session_factory() as db:
+        db.add(BrowserSession(id="old", csrf="x", expires=time.time() - 1, messages=[]))
+        db.add(BrowserSession(id="live", csrf="x", expires=time.time() + 600, messages=[]))
+        db.add(LoginFailure(id="stale", failures=1, expires=time.time() - 1))
+        db.commit()
+    app.state.monitor.scan(app.state.session_factory)
+    with app.state.session_factory() as db:
+        assert db.get(BrowserSession, "old") is None
+        assert db.get(BrowserSession, "live") is not None
+        assert db.get(LoginFailure, "stale") is None
+
+
+def test_pdf_preview_is_limited_per_account(bank: Any, monkeypatch: Any) -> None:
+    # P2-06: one preview slot per process; an account gets 3 per minute.
+    from unittest.mock import patch
+
+    from raksha import pdf
+
+    clock = Mock()
+    clock.time.return_value = int(time.time() // 60) * 60 + 59.9
+    monkeypatch.setattr(raksha_main, "time", clock)
+    client, _, _ = bank
+    headers = login(client, "a")
+    with patch.object(pdf, "preview", return_value="text"):
+        statuses = [
+            client.post(
+                "/api/documents/pdf-preview", headers=headers, json={"encoded": "QQ=="}
+            ).status_code
+            for _ in range(4)
+        ]
+    assert statuses == [200, 200, 200, 429]
