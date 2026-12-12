@@ -1,17 +1,43 @@
-// Raksha Bank on Railway: public web (nginx + React), private API (FastAPI), PostgreSQL.
+// Public web, private API, PostgreSQL and a private telemetry collector.
 // Preview with `railway config plan`, apply with `railway config apply`. See docs/DEPLOYMENT.md.
 // Secrets are never written here: preserve() keeps values set with `railway variables --set`.
-import { defineRailway, github, postgres, preserve, project, service } from "railway/iac";
+import { defineRailway, empty, github, postgres, preserve, project, service } from "railway/iac";
 
 const REPO = "jkcg-learning/raksha-bank";
 const REGION = "europe-west4-drams3a"; // Amsterdam: closest Railway region to Paris
+const BANK_ORIGIN = "https://raksha-bank-production.up.railway.app";
+
+// For initial provisioning or rollback, see monitor/CLOUD.md. Never switch a
+// running collector back to "provision": that step is for a new service only.
+type Stage = "provision" | "collect" | "connected";
+const monitorStage = (): Stage => "connected";
 
 export default defineRailway(() => {
   const db = postgres("Postgres", { region: REGION });
+  const stage = monitorStage();
+  const collector = service("collector", {
+    ...(stage === "provision" ? { source: empty() } : {
+      source: github(REPO, { branch: "main" }),
+      build: { builder: "DOCKERFILE", dockerfilePath: "monitor/Dockerfile" },
+    }),
+    // Exactly one process holds the current window. No domain or TCP proxy.
+    regions: { [REGION]: 1 },
+    env: {
+      MONITOR_BANK_ORIGIN: BANK_ORIGIN,
+      MONITOR_EXPECTED_WORKERS: "1",
+      MONITOR_CERT_PEM: preserve(),
+      MONITOR_KEY_PEM: preserve(),
+      MONITOR_WRITE_TOKEN: preserve(),
+      MONITOR_READ_TOKEN: preserve(),
+    },
+  });
 
   const api = service("api", {
     source: github(REPO, { branch: "main" }),
     build: { builder: "DOCKERFILE", dockerfilePath: "backend/Dockerfile" },
+    ...(stage === "connected" ? {
+      startCommand: 'sh -c \'exec uvicorn monitor.cloud:create_observed_app --factory --host "$API_HOST" --port "$API_PORT" --no-access-log --timeout-graceful-shutdown 20\'',
+    } : {}),
     healthcheck: "/healthz",
     healthcheckTimeout: 60,
     // Imports original users only when the temporary BOOTSTRAP_JSON secret is set; else a no-op.
@@ -30,6 +56,12 @@ export default defineRailway(() => {
       SECURE_COOKIES: "true",
       ALLOWED_ORIGINS: "https://${{raksha-bank.RAILWAY_PUBLIC_DOMAIN}}",
       RATE_LIMITS_ENABLED: "true",
+      MONITOR_WRITE_TOKEN: preserve(),
+      MONITOR_CERT_PEM: preserve(),
+      ...(stage === "connected" ? {
+        MONITOR_BANK_ORIGIN: BANK_ORIGIN,
+        MONITOR_COLLECTOR_URL: "https://collector.railway.internal:8443",
+      } : {}),
       // Secrets: set once with `railway variables --service api --set ...`, never committed.
       TOKEN_ENCRYPTION_KEY: preserve(),
       MASTER_SYSTEM_TOKEN: preserve(),
@@ -55,5 +87,5 @@ export default defineRailway(() => {
     },
   });
 
-  return project("vigilant-wonder", { resources: [db, api, web] });
+  return project("vigilant-wonder", { resources: [db, api, web, collector] });
 });

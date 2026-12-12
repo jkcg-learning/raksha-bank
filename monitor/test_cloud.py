@@ -76,7 +76,8 @@ def auth(config, role):
     return {"Authorization": "Bearer " + config[role]}
 
 
-def test_collector_scope_schema_freshness_and_no_echo(config):
+def test_collector_scope_schema_freshness_and_no_echo(config, caplog):
+    caplog.set_level("INFO", logger="uvicorn.error")
     app = create_collector()
     client = TestClient(app, base_url=COLLECTOR)
     write, read = auth(config, "WRITE"), auth(config, "READ")
@@ -105,8 +106,10 @@ def test_collector_scope_schema_freshness_and_no_echo(config):
             client.put(PATH, headers=write, json={**data, "bank": "f" * 64}).status_code
             == 409
         )
+        assert "monitor_snapshot_accepted" not in caplog.messages
         assert client.put(PATH, headers=write, json=data).status_code == 204
         assert client.put(PATH, headers=write, json=data).status_code == 409
+        assert caplog.messages.count("monitor_snapshot_accepted") == 1
         result = client.get(PATH, headers=read)
         assert result.headers["cache-control"] == "no-store"
         assert result.json()["report"]["security"]["requests"] == 2
@@ -114,6 +117,21 @@ def test_collector_scope_schema_freshness_and_no_echo(config):
     with patch("monitor.pool.time.time", return_value=NOW + 21):
         assert client.put(PATH, headers=write, json=data).status_code == 409
         assert client.get(PATH, headers=read).json()["report"] is None
+
+
+def test_collector_receipts_are_bounded_and_constant(config, caplog):
+    caplog.set_level("INFO", logger="uvicorn.error")
+    client = TestClient(create_collector(), base_url=COLLECTOR)
+    for worker in ("a", "b"):
+        result = client.put(
+            PATH,
+            headers=auth(config, "WRITE"),
+            json=frame(worker, [8], at=int(time.time())).model_dump(),
+        )
+        assert result.status_code == 204
+    assert [r.message for r in caplog.records if r.name == "uvicorn.error"] == [
+        "monitor_snapshot_accepted"
+    ]
 
 
 def test_window_pool_replacement_and_percentiles():

@@ -8,8 +8,10 @@ import socket
 import threading
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 import uvicorn
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -21,6 +23,7 @@ from raksha import signals
 from monitor.agent import Agent
 from monitor.cloud import CloudFeed, Publisher, create_collector
 from monitor.observe import attach
+from monitor.serve import tls_files
 
 
 def certificate(directory):
@@ -72,6 +75,31 @@ def worker():
     )
 
 
+def test_runtime_tls_configuration(tmp_path, monkeypatch):
+    for name in ("CERT_PEM", "KEY_PEM", "CERT_FILE", "KEY_FILE", "CA_FILE"):
+        monkeypatch.delenv(f"MONITOR_{name}", raising=False)
+    cert, key = certificate(tmp_path)
+    with pytest.raises(ValueError), tls_files():
+        pass
+    monkeypatch.setenv("MONITOR_CERT_FILE", cert)
+    monkeypatch.setenv("MONITOR_KEY_FILE", key)
+    with tls_files() as pair:
+        assert pair == (cert, key)
+    monkeypatch.setenv("MONITOR_CERT_PEM", Path(cert).read_text())
+    with pytest.raises(ValueError), tls_files():
+        pass
+    monkeypatch.delenv("MONITOR_CERT_FILE")
+    monkeypatch.delenv("MONITOR_KEY_FILE")
+    with pytest.raises(ValueError), tls_files():
+        pass
+    monkeypatch.setenv("MONITOR_KEY_PEM", Path(key).read_text())
+    with tls_files() as pair:
+        for path, source in zip(pair, (cert, key), strict=True):
+            assert Path(path).read_bytes() == Path(source).read_bytes()
+            assert Path(path).stat().st_mode & 0o777 == 0o600
+    assert all(not Path(path).exists() for path in pair)
+
+
 def test_private_https_round_trip(tmp_path, monkeypatch):
     bank = "https://bank.invalid"
     read, write = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
@@ -80,6 +108,7 @@ def test_private_https_round_trip(tmp_path, monkeypatch):
     monkeypatch.setenv("MONITOR_BANK_ORIGIN", bank)
     monkeypatch.setenv("MONITOR_EXPECTED_WORKERS", "2")
     monkeypatch.delenv("MONITOR_CA_FILE", raising=False)
+    monkeypatch.delenv("MONITOR_CERT_PEM", raising=False)
     cert, key = certificate(tmp_path)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -113,6 +142,12 @@ def test_private_https_round_trip(tmp_path, monkeypatch):
             assert wrong.state() == "invalid"
             feed = CloudFeed(bank)
             agent = Agent(bank, feed=feed)
+            # The laptop trusts a file, while Railway workers use the same
+            # certificate as an inline variable. A dual trust source must fail.
+            monkeypatch.setenv("MONITOR_CERT_PEM", Path(cert).read_text())
+            with pytest.raises(ValueError):
+                Publisher()
+            monkeypatch.delenv("MONITOR_CA_FILE")
             with (
                 patch("monitor.observe.PUBLISH_INTERVAL", 0.25),
                 worker() as one,
