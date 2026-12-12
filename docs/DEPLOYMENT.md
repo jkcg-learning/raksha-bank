@@ -6,7 +6,8 @@
 | --- | --- |
 | Public URL | https://raksha-bank-production.up.railway.app (register this on the game website) |
 | Project / environment | `vigilant-wonder` / `production`, region `europe-west4-drams3a` (Amsterdam) |
-| `raksha-bank` service | Web: `frontend/Dockerfile` (nginx + React), port 8080, the only public service |
+| `raksha-bank` service | Web: `frontend/Dockerfile` (nginx + React), port 8080, public bank |
+| `team-overview` | Separate HTTPS origin on port 8080. [Time-limited team view](../monitor/CLOUD.md#shared-team-overview). No public route to the collector. |
 | `api` service | `backend/Dockerfile`, private only, at `api.railway.internal:8000` (`API_HOST=0.0.0.0`; binding `::` failed Railway health checks) |
 | `Postgres` | Railway PostgreSQL. The API reads `DATABASE_URL` by reference. |
 | `collector` | Private security snapshots on TLS port 8443, one process, no public domain. See the [staged rollout and rollback](../monitor/CLOUD.md#railway-rollout). |

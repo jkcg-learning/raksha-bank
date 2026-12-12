@@ -1,4 +1,4 @@
-// Public web, private API, PostgreSQL and a private telemetry collector.
+// Public bank and team summary, private API, PostgreSQL and telemetry collector.
 // Preview with `railway config plan`, apply with `railway config apply`. See docs/DEPLOYMENT.md.
 // Secrets are never written here: preserve() keeps values set with `railway variables --set`.
 import { defineRailway, empty, github, postgres, preserve, project, service } from "railway/iac";
@@ -11,6 +11,7 @@ const BANK_ORIGIN = "https://raksha-bank-production.up.railway.app";
 // running collector back to "provision": that step is for a new service only.
 type Stage = "provision" | "collect" | "connected";
 const monitorStage = (): Stage => "connected";
+const publishTeamView = true;
 
 export default defineRailway(() => {
   const db = postgres("Postgres", { region: REGION });
@@ -91,5 +92,26 @@ export default defineRailway(() => {
     },
   });
 
-  return project("vigilant-wonder", { resources: [db, api, web, collector] });
+  // For first setup, provision an empty service, set the grant by stdin, then publish.
+  const team = service("team-overview", {
+    ...(publishTeamView ? {
+      source: github(REPO, { branch: "main" }),
+      build: { builder: "DOCKERFILE", dockerfilePath: "monitor/Team.Dockerfile" },
+      healthcheck: "/healthz",
+      networking: {
+        serviceDomains: { "raksha-team-overview.up.railway.app": { port: 8080 } },
+      },
+    } : { source: empty() }),
+    regions: { [REGION]: 1 },
+    env: {
+      PORT: "8080",
+      MONITOR_BANK_ORIGIN: BANK_ORIGIN,
+      MONITOR_COLLECTOR_URL: "https://collector.railway.internal:8443",
+      MONITOR_CERT_PEM: collector.env.MONITOR_CERT_PEM,
+      MONITOR_READ_TOKEN: collector.env.MONITOR_READ_TOKEN,
+      MONITOR_TEAM_GRANT: preserve(),
+    },
+  });
+
+  return project("vigilant-wonder", { resources: [db, api, web, collector, team] });
 });

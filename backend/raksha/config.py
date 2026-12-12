@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     security_session_pauses: bool = True
     security_adaptive_scan: bool = True
     llm_provider: Literal["mistral", "openrouter"] = "mistral"
+    # "agent": deepagents planner + subagents (default). "classifier": the earlier one-call router.
+    chat_engine: Literal["agent", "classifier"] = "agent"
     # Restrict each credential to its own HTTPS origin, even after a provider switch.
     openrouter_api_key: SecretStr = SecretStr("")
     openrouter_endpoint: str = Field(

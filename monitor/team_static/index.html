@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Security overview · Raksha Bank</title>
+  <link rel="stylesheet" href="/team.css">
+  <script defer src="/team.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <svg viewBox="0 0 32 36" width="31" height="35" aria-hidden="true">
+    <path d="M16 1 30 6v11q0 11-14 18Q2 28 2 17V6z" fill="#9cf1cc"/>
+    <path d="M6 17h6l3-7 4 14 2-7h5" fill="none" stroke="#103434" stroke-width="2.3" stroke-linejoin="round"/>
+  </svg>
+  <strong>Raksha Bank</strong><span class="division">Security operations</span>
+  <button id="copy" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></svg><span>Copy team link</span></button>
+</div></header>
+<main class="wrap">
+  <div class="heading">
+    <div><p class="eyebrow">CLOUD · READ ONLY</p><h1>Security overview</h1></div>
+    <div class="sync"><span id="last"></span><span id="live" class="pill">Connecting</span></div>
+  </div>
+  <p id="notice" role="status">Connecting to the team view…</p>
+  <div id="view" hidden>
+    <section class="cards" aria-label="Last five minutes">
+      <article><span>API requests</span><strong id="requests"></strong><small>Last 5 minutes</small></article>
+      <article><span>Server errors</span><strong id="errors"></strong><small>HTTP 5xx responses</small></article>
+      <article><span>Response time</span><strong id="latency"></strong><small>95th percentile</small></article>
+      <article><span>Flagged signals</span><strong id="flagged"></strong><small id="breakdown"></small></article>
+    </section>
+    <div class="layout">
+      <section class="panel signals">
+        <div class="top"><h2>Security signals</h2><div class="tabs">
+          <button id="all" aria-pressed="true">All</button><button id="alerts" aria-pressed="false">Flagged</button>
+        </div></div>
+        <p class="hint">Select a signal for details. An alert alone cannot establish misuse.</p>
+        <div id="rows"></div><p id="empty" hidden>No signals flagged in this window.</p>
+      </section>
+      <aside>
+        <section class="panel">
+          <h2>Service health</h2>
+          <div id="services"></div>
+          <div class="line"><span>API workers</span><b id="workers"></b></div>
+          <p class="hint">Service checks every 30 seconds. Security readings refresh every 5 seconds.</p>
+        </section>
+        <section class="panel">
+          <h2>Request outcomes</h2><p class="hint">Last 5 minutes</p>
+          <div id="traffic"></div>
+          <div class="legend"><span>Accepted</span><span>Rejected</span><span>Errors</span></div>
+          <p class="hint">Counts reflect HTTP responses. The bank ledger confirms payment outcomes.</p>
+        </section>
+        <section class="panel note">
+          <h2>Team access</h2>
+          <p>Anyone with this link can see the totals until <strong id="expiry"></strong>. Share it only with your team.</p>
+          <p>Request logs and individual traces stay in the private operator dashboard.</p>
+        </section>
+      </aside>
+    </div>
+  </div>
+  <noscript>Enable JavaScript to see the live overview.</noscript>
+</main>
+</body>
+</html>

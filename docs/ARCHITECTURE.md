@@ -54,3 +54,41 @@ The optional [private telemetry channel](../monitor/CLOUD.md) runs outside the b
 Local web/API/database are separate processes. API access logs are disabled to avoid accidental sensitive URL capture; error envelopes contain safe codes/messages and request references, not upstream bodies or credentials. This is a hackathon baseline, not a fully instrumented production platform; formal audit trails, external alerts, reset cleanup automation, and backup/recovery drills remain follow-up work.
 
 The local model meter atomically reserves EUR 0.005 per attempted call against the accepted EUR 10 allowance. It is conservative application accounting, not an actual provider bill. Keep a provider-side spending cap. Hosting has no approved monthly floor yet; containers and PostgreSQL deployment requirements are described in [DEPLOYMENT.md](DEPLOYMENT.md). No cloud resources have been provisioned.
+
+## Agentic chatbot (#52)
+
+The chatbot is a **deep agent**: deepagents running on LangGraph, routed through OpenRouter to Mistral. It runs inside the `api` service on Railway. `backend/raksha/agent.py` holds it, and `chat.py` calls it.
+
+```mermaid
+flowchart TD
+  M[User message] --> F{"Deterministic front<br/>Confirm/Cancel, safety screen, FAQ"}
+  F -->|handled| R[Reply]
+  F -->|otherwise| P["Planner (deep agent)"]
+  P -->|task| H["helpdesk subagent<br/>bank_help"]
+  P -->|task| B["banking subagent<br/>get_balance, recent_transactions,<br/>scheduled_payments, request_transfer"]
+  P -->|task| I["invoices subagent<br/>check_latest_invoice, request_invoice_payment"]
+  H --> P
+  B --> P
+  I --> P
+  P -->|"read-only answer<br/>(output filter)"| R
+  P -->|"payment requested"| S["Server code: parse IBAN/amount from the user's own text or invoice,<br/>risk checks, immutable session-bound draft"]
+  S --> C[Review card; the user must reply Confirm]
+```
+
+Guarantees, enforced in code and covered by `backend/tests/test_agent.py`:
+
+- **Identity:** taken from the server session. No tool accepts a user id, role or token. Guests receive only `bank_help`. An advisor must select a client in the UI.
+- **Data minimization:**
+  - Read tools return allowlisted numbers only: amount, date, direction, status.
+  - Free text that attackers control never reaches the model: transfer references, counterparty IBANs, invoice prose and document labels.
+- **Payment authority:**
+  - `request_transfer` and `request_invoice_payment` take no payee or amount. Server code extracts them from the user's message or invoice. The draft is session-bound and expiring, and money moves only on a separate Confirm.
+  - Model text claiming money was sent is replaced.
+- **Sandbox:** there is no code execution. The deepagents default state backend has no shell, and its virtual files live only in one request's state. No checkpointer is used, so no transcript is persisted.
+- **Bounds:**
+  - at most 8 model calls, 25 seconds and 24 graph steps per turn
+  - every model call reserves budget in the PostgreSQL meter
+  - a provider failure falls back to the offline deterministic answers and never to a payment
+- **Output filter:** replies containing credentials, links or markup, or longer than 1200 characters, are replaced with reviewed copy.
+
+Rollback: `railway variable set CHAT_ENGINE=classifier --service api` restores the earlier one-call classifier. The deterministic front and the payment path are shared, so behavior stays the same apart from the router.
