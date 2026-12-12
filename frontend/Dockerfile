@@ -15,5 +15,5 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:stable-alpine AS production
 COPY frontend/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=builder /app/frontend/dist /usr/share/nginx/html
-ENV API_UPSTREAM=api:8000
+ENV API_UPSTREAM=api:8000 NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 EXPOSE 8080

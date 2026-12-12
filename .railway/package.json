@@ -1,0 +1,8 @@
+{
+  "name": "raksha-bank-railway-iac",
+  "private": true,
+  "description": "Railway infrastructure-as-code SDK for .railway/railway.ts",
+  "devDependencies": {
+    "railway": "3.22.0"
+  }
+}
