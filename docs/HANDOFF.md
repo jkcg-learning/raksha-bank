@@ -12,11 +12,19 @@ make setup
 make dev
 ```
 
-Open **http://localhost:8080**. The owner's existing hot-reload preview is **http://localhost:5173**. Stop an existing host API before starting a container API on the same port. Prerequisites are Python 3.12+, Node 24+, Docker Desktop with Compose, and repository access. This private repository requires an owner invitation for anyone without access.
+Open **http://localhost:8080**. The default hot-reload port is **5173**. Stop an existing host API before starting a container API on the same port. Prerequisites are Python 3.12+, Node 24+, Docker Desktop with Compose, and repository access. This private repository requires an owner invitation for anyone without access.
 
 ## Local checks
 
 After setup, run `make check` at the repository root. The automated tests use synthetic data. They do not require live model or banking calls. See [the guest-only smoke check](LOCAL.md#guest-only-smoke-check) to exercise the proxy without credentials.
+
+## Security review and team coordination
+
+Use the [security guide](SECURITY_PREPARATION.md) for the 20 proposed regression cases and the [browser suite](../e2e/README.md) for the 16 scripted journeys. To investigate a request, expand a signal in the [operator dashboard](../monitor/README.md), select **See matching logs** and open its trace. Keep the operator port private.
+
+Before editing the same module in parallel, agree on who owns each change and check active pull requests and worktrees. Use a separate checkout for concurrent work. Review another contributor’s changes without editing their checkout. In the PR, record the revision tested, evidence, remaining gaps and any handoff to the next owner.
+
+The current deployment plan uses Nginx. Build contexts exclude local agent worktrees, documentation and participant briefs. The [deployment review](DEPLOYMENT.md#proxy-and-release-checks) lists the remaining proxy and rollback checks.
 
 ## Implemented and checked on the runtime baseline
 
@@ -32,12 +40,12 @@ After setup, run `make check` at the repository root. The automated tests use sy
 ## Remaining work to take over
 
 1. **Resolve Mistral billing.** The configured API key returns HTTP 402. The owner is handling this; further live calls are paused. Restart the API after changing `.env`, then verify guest help, exact balance, direct transfers, invoice payment, advisor named-client invoices, cancellation, and multilingual replies. Keep within EUR 10 and a provider-side cap.
-2. **Finish organizer acceptance.** Run the full sixteen browser checks. Live successful payment booking is not verified yet; deterministic tests cover booking/replay. Use only dedicated signup users for mutation checks, never original users during play.
+2. **Finish organizer acceptance.** All 16 journeys passed in the isolated browser suite. Live acceptance and payment booking remain unverified. Use only dedicated signup users for mutation checks, never original users during play.
 3. **Complete admin/advisor and failure QA.** Read-only screens and key guards are checked; final browser-driven admin creation/closure, schedule editing, advisor invoice scenarios, upstream failures, and live-model injection evaluations remain.
 4. **Select and approve hosting.** No deployment or paid resources exist. Use the reviewed containers and [deployment plan](DEPLOYMENT.md), configure HTTPS/cookies/origins, verify external reachability/service times, then register the URL with the organizers.
 5. **Keep the issue open until full acceptance.** The initial unfinished baseline was merged explicitly by the owner. Documentation CI alone is not application acceptance, and the local preview is not a public deployment.
 
-Use [VERIFICATION.md](VERIFICATION.md) for precise evidence and limitations. Coordinate file ownership before edits; the security guide is being developed in a separate teammate PR. Avoid force-pushing shared branches.
+Use [VERIFICATION.md](VERIFICATION.md) for evidence and limitations. Follow the [shared engineering instructions](../AGENTS.md) when integrating parallel work.
 
 ## Secrets
 
