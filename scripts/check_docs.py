@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -22,7 +23,10 @@ def main() -> int:
     """
     errors: list[str] = []
     documents = 0
-    for path in sorted(ROOT.rglob("*")):
+    files = subprocess.check_output(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT
+    ).decode().split("\0")
+    for path in sorted({ROOT / value for value in files if value}):
         relative = path.relative_to(ROOT)
         if any(part.startswith(".") for part in relative.parts if part != ".github"):
             continue

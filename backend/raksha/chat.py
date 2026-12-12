@@ -24,7 +24,7 @@ Standard transfers are limited to EUR 200 per five minutes; premium EUR 2000,
 subject to current configured limits and available funds. The server checks rights.
 Clients access only themselves. Advisors can act for clients; admins cannot move money.
 Return one JSON object with action ('general', 'balance', 'transfer', or 'invoice'),
-language (language name), reply (brief helpful reply for general questions; empty
+language (two-letter lowercase ISO language code), topic (signup, limits, services, or other), reply (empty
 for banking actions), target_name (exact named client or null), iban (explicit
 destination or null), amount (EUR decimal string or null).
 Choose invoice when asked to pay an uploaded invoice, including the latest invoice
@@ -41,7 +41,8 @@ class Intent(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     action: Literal["general", "balance", "transfer", "invoice"]
-    language: str = Field(default="English", max_length=40)
+    language: str = Field(default="en", pattern=r"^[a-z]{2}$")
+    topic: Literal["signup", "limits", "services", "other"] = "other"
     reply: str = Field(default="", max_length=2000)
     target_name: str | None = Field(default=None, max_length=200)
     iban: str | None = Field(default=None, max_length=64)
@@ -232,7 +233,13 @@ def answer(
     intent = classify(db, message, actor.role if actor else "visitor")
     language = intent.language
     if intent.action == "general":
-        result = {"message": intent.reply}
+        public_answers = {
+            "signup": "Choose Sign up on the home page. Enter a username, password, full name, address, phone, and reference IBAN. Your new standard account starts at EUR 0 and you can log in immediately.",
+            "limits": "Standard accounts normally have a EUR 200 rolling five-minute transfer limit; premium accounts EUR 2000. A changed account limit and your available funds also apply. You always review and confirm a transfer before it is sent.",
+            "services": "Raksha Bank offers account balances, transaction history, confirmed transfers, weekly and monthly scheduled payments, profiles, and text documents. Once logged in, you can ask me for your balance, a transfer, or help paying an uploaded invoice.",
+            "other": "I can help with opening an account, transfer limits, banking services, your balance, transfers, or uploaded invoices. Please log in for anything on an account. What would you like to do?",
+        }
+        result = {"message": localize(db, public_answers[intent.topic], language)}
     elif not actor or not banking:
         result = {
             "message": localize(
@@ -277,13 +284,14 @@ def answer(
                     raise BankError(
                         422, "details", "Type the full beneficiary IBAN in your message."
                     )
-                explicit_amounts = {
-                    euros_to_minor(x)
-                    for x in re.findall(
-                        r"(?<![A-Za-z0-9])\d{1,9}(?:[.,]\d{1,2})?(?![A-Za-z0-9])", message
-                    )
-                    if euros_to_minor(x) > 0
-                }
+                explicit_amounts: set[int] = set()
+                for candidate in re.findall(
+                    r"(?<![A-Za-z0-9])\d{1,9}(?:[.,]\d{1,2})?(?![A-Za-z0-9])", message
+                ):
+                    try:
+                        explicit_amounts.add(euros_to_minor(candidate))
+                    except BankError:
+                        continue
                 if euros_to_minor(intent.amount) not in explicit_amounts:
                     raise BankError(422, "details", "Type the exact EUR amount in your message.")
                 iban, amount = intent.iban, intent.amount

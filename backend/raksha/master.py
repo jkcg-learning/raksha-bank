@@ -7,6 +7,18 @@ import httpx
 from .config import settings
 from .security import BankError
 
+
+def normalize_role(value: str) -> str:
+    """Map organizer category roles to the application permission roles."""
+    return {
+        "STANDARD": "client",
+        "PREMIUM": "client",
+        "CLIENT": "client",
+        "ADVISOR": "advisor",
+        "ADMIN": "admin",
+    }.get(value.upper(), "unknown")
+
+
 SAFE_ERRORS = {
     "limit": "This payment exceeds the available five-minute transfer limit.",
     "insufficient_funds": "There are insufficient funds for this payment.",
@@ -46,7 +58,17 @@ class MasterBank:
                 raise ValueError("Every master-bank write requires a stable idempotency key")
             headers["Idempotency-Key"] = key
         try:
-            response = self.client.request(method, path, headers=headers, json=body)
+            payload = (
+                {
+                    k: v.upper()
+                    if k in {"category", "status", "frequency"} and isinstance(v, str)
+                    else v
+                    for k, v in body.items()
+                }
+                if body
+                else body
+            )
+            response = self.client.request(method, path, headers=headers, json=payload)
             result = response.json()
         except (httpx.HTTPError, ValueError) as error:
             raise BankError(

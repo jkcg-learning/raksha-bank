@@ -1,6 +1,6 @@
 # Security
 
-Raksha Bank is currently a documentation-only preparation repository, with no deployed bank or chatbot. Application security controls and incident procedures must be implemented and verified when building begins.
+Raksha Bank has a locally runnable bank and chatbot integration; no public deployment exists. See [VERIFICATION.md](docs/VERIFICATION.md) for completed and pending checks. Report issues privately; the master bank intentionally leaves internal authorization to this application.
 
 ## Report a vulnerability privately
 

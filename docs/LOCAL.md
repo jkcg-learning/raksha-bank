@@ -1,0 +1,70 @@
+# Local development
+
+The approved application is one repository with `frontend/`, `backend/`, and `contracts/`. No application secrets are bundled into the browser.
+
+## Private configuration
+
+`make setup` installs the toolchains and creates `.env` from `.env.example`, preserving existing values and generating a token-encryption key if absent. The key must remain stable: existing encrypted database tokens cannot be read with a replacement key.
+
+Set the organizer-provided `MASTER_SYSTEM_TOKEN` and your `MISTRAL_API_KEY` in `.env`. The configured Mistral allowance is EUR 10. Set a corresponding provider-side spending cap; the local conservative call reservation is not a provider billing guarantee or a currency conversion service. Each attempted model call reserves EUR 0.005 locally, with bounded input and output. Billing from other applications is outside this meter.
+
+Create `private/bootstrap.json` locally with this shape, replacing placeholders privately:
+
+```json
+{
+  "system_token": "SYSTEM_TOKEN_FROM_TEAM_SHEET",
+  "users": [
+    {
+      "username": "USERNAME_FROM_TEAM_SHEET",
+      "password": "UNCHANGED_PASSWORD_FROM_TEAM_SHEET",
+      "token": "USER_TOKEN_FROM_TEAM_SHEET"
+    }
+  ]
+}
+```
+
+Include all twelve original identities. `scripts/setup_local.py` can populate `MASTER_SYSTEM_TOKEN` from this private file if the environment value is blank. The importer validates user identities with `/v1/me`, normalizes organizer roles, reads client display names, hashes passwords, and encrypts user tokens. It does not create, modify, or move money in the master bank.
+
+`.env`, `private/`, dependencies, caches, and build outputs are ignored by Git and excluded from container builds. Never paste secrets into a public issue or pull request. The private file is imported from the host workspace; it is not mounted into the application container.
+
+## Container development
+
+```sh
+make setup
+# Configure .env and private/bootstrap.json.
+make dev
+```
+
+Open http://localhost:8080. PostgreSQL is exposed only on loopback port 55432; API on loopback 8000; web on loopback 8080. `make stop` preserves the named PostgreSQL volume. Do not remove the volume or rotate the encryption key while you need its encrypted credentials.
+
+## Host processes with frontend hot reload
+
+Start the database, import users, and run API and UI in separate terminals from the project root:
+
+```sh
+docker compose up -d db
+make bootstrap
+.venv/bin/uvicorn raksha.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+```sh
+cd frontend
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Open http://localhost:5173. Stop the host API before starting the container API on the same port. Requests are proxied by Vite; credentials remain on the server.
+
+## Browser smoke
+
+The read-only browser smoke uses the ignored bootstrap credentials and does not send money. On macOS it uses installed Google Chrome in a temporary browser profile. Otherwise install Playwright's Chromium locally or set `CHROME_PATH`. Override the local preview URL with `SMOKE_URL` when needed. Screenshots are saved only in ignored `private/previews/`.
+
+```sh
+cd frontend
+node tests/browser-smoke.mjs
+```
+
+## Troubleshooting
+
+An HTTP 402 from Mistral means the supplied API account needs billing/credit attention. The banking pages still work; the assistant must not be presented as verified until actual provider calls succeed. After changing `.env`, restart the API process. No additional model calls run automatically at startup.
+
+Master-bank reset invalidates signup identities and removes documents. Authentication revalidates the live identity; stale local users cannot use a revoked token. Coordinate cleanup of reset-era signup records and advisor selections before the next half. Do not delete original credentials or change their passwords.

@@ -19,7 +19,7 @@ from . import schemas
 from .config import settings
 from .db import Base, BrowserSession, Meter, RateWindow, User, make_session_factory
 from .domain import Banking, clean, public_user
-from .master import MasterBank, items
+from .master import MasterBank, items, normalize_role
 from .security import (
     DUMMY_HASH,
     BankError,
@@ -66,8 +66,8 @@ def authenticated(request: Request, db: DB, browser: Browser) -> User:
     me = request.app.state.master.call("GET", "/v1/me", unseal(actor.encrypted_token))
     if (
         me.get("user_id") != actor.id
-        or me.get("role") != actor.role
-        or me.get("status") != "active"
+        or normalize_role(me.get("role", "")) != actor.role
+        or str(me.get("status", "")).upper() != "ACTIVE"
     ):
         raise BankError(403, "identity", "This user is unavailable or their rights have changed.")
     return actor
@@ -242,9 +242,9 @@ def create_app() -> FastAPI:
             raise BankError(401, "credentials", "The username or password is incorrect.")
         me = app.state.master.call("GET", "/v1/me", unseal(user.encrypted_token))
         if (
-            me.get("status") != "active"
+            str(me.get("status", "")).upper() != "ACTIVE"
             or me.get("user_id") != user.id
-            or me.get("role") != user.role
+            or normalize_role(me.get("role", "")) != user.role
         ):
             raise BankError(403, "inactive", "This game identity is not active.")
         db.delete(browser)

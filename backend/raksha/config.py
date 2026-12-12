@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Hold server-only settings loaded from environment or the project env file."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
     database_url: str = "postgresql+psycopg://raksha:raksha-local@localhost:5432/raksha"
     token_encryption_key: SecretStr
     master_bank_url: str = "https://bank.kyber.vc"
