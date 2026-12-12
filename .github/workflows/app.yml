@@ -1,0 +1,38 @@
+name: Application checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: API and security tests
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install -r backend/requirements.lock && pip install --no-deps ./backend
+      - run: ruff check backend && ruff format --check backend
+      - run: mypy backend/raksha
+      - run: pytest backend/tests -q
+  frontend:
+    name: UI checks and production build
+    runs-on: ubuntu-latest
+    container: node:24
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run lint && npm run typecheck && npm test && npm run build

@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from .config import settings
 from .db import Base, User, make_session_factory
-from .master import MasterBank
+from .master import MasterBank, normalize_role
 from .security import password_hash, seal
 
 
@@ -25,21 +25,27 @@ def main() -> None:
     imported = 0
     with factory() as db:
         for item in source["users"]:
-            if db.scalar(select(User).where(User.username == item["username"])):
+            existing = db.scalar(select(User).where(User.username == item["username"]))
+            if existing and existing.role in {"client", "advisor", "admin"}:
                 continue
             identity = master.call("GET", "/v1/me", item["token"])
             name = item["username"].replace(".", " ").title()
-            if identity["role"] == "client":
+            if normalize_role(identity["role"]) == "client":
                 profile = master.call(
                     "GET", f"/v1/users/{identity['user_id']}/profile", item["token"]
                 )
                 name = profile["display_name"]
+            if existing:
+                existing.role = normalize_role(identity["role"])
+                existing.display_name = name
+                imported += 1
+                continue
             db.add(
                 User(
                     id=identity["user_id"],
                     username=item["username"],
                     display_name=name,
-                    role=identity["role"],
+                    role=normalize_role(identity["role"]),
                     password_hash=password_hash(item["password"]),
                     encrypted_token=seal(item["token"]),
                     original=True,

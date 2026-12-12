@@ -34,7 +34,13 @@ def clean(data: Any) -> Any:
         "access_token",
     }
     if isinstance(data, dict):
-        return {key: clean(value) for key, value in data.items() if key.lower() not in blocked}
+        return {
+            key: value.lower()
+            if key in {"category", "status", "frequency"} and isinstance(value, str)
+            else clean(value)
+            for key, value in data.items()
+            if key.lower() not in blocked
+        }
     if isinstance(data, list):
         return [clean(value) for value in data]
     return data
