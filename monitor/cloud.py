@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import logging
 import os
 import re
 import secrets
@@ -60,6 +61,7 @@ def create_collector():
         bank_id(os.getenv("MONITOR_BANK_ORIGIN", "")),
         int(os.getenv("MONITOR_EXPECTED_WORKERS", "1")),
     )
+    last_notice = None
 
     async def expire_idle():
         while True:
@@ -81,6 +83,7 @@ def create_collector():
 
     @app.api_route(PATH, methods=["GET", "PUT"])
     async def snapshots(request: Request):
+        nonlocal last_notice
         reading = request.method == "GET"
         expected = ("Bearer " + (read if reading else write)).encode()
         auth = request.headers.getlist("authorization")
@@ -102,7 +105,15 @@ def create_collector():
             frame = Frame.model_validate_json(await limited(request.stream()))
         except (ValidationError, ValueError):
             return Response(status_code=400, headers=headers)
-        return Response(status_code=204 if pool.put(frame) else 409, headers=headers)
+        if not pool.put(frame):
+            return Response(status_code=409, headers=headers)
+        # A fixed, infrequent receipt lets operators verify ingestion on a
+        # private deployment without shipping payloads or request identifiers.
+        now = time.monotonic()
+        if last_notice is None or now - last_notice >= 60:
+            logging.getLogger("uvicorn.error").info("monitor_snapshot_accepted")
+            last_notice = now
+        return Response(status_code=204, headers=headers)
 
     return app
 
@@ -117,9 +128,11 @@ class Channel:
             raise ValueError("Use a separate collector origin")
         self.url = collector + PATH
         self._token = key(role)
-        self._tls = ssl.create_default_context(
-            cafile=os.getenv("MONITOR_CA_FILE") or None
-        )
+        cafile = os.getenv("MONITOR_CA_FILE") or None
+        cert = os.getenv("MONITOR_CERT_PEM")
+        if cert is not None and (not cert or cafile):
+            raise ValueError("Use one nonempty TLS trust source")
+        self._tls = ssl.create_default_context(cafile=cafile, cadata=cert)
 
     async def exchange(self, frame=None):
         data = frame.model_dump_json().encode() if frame else None
