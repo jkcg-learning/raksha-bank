@@ -378,8 +378,7 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
         return {
             "csrf_token": browser.csrf,
             "user": public_user(user) if user else None,
-            "chat_available": demo_driver is not None
-            or bool(config.mistral_api_key.get_secret_value()),
+            "chat_available": demo_driver is not None or bool(config.model_key.get_secret_value()),
             "demo": demo_driver is not None,
             "payment_hold_until": hold_until(db, browser) if user else None,
         }
