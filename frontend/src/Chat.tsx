@@ -8,18 +8,18 @@ export default function Chat({ user, target, onRefresh }: { user: User | null; t
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<string>();
   const [messages, setMessages] = useState([{ role: 'assistant', text: 'Hi, I’m Raksha. A little guidance, whenever you need it. How can I help?' }]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [messages, busy]);
   async function send(text: string) {
     if (!text.trim() || busy) return;
-    setMessage(''); setBusy(true); setPending(false);
+    setMessage(''); setBusy(true); setPending(undefined);
     setMessages(old => [...old, { role: 'user', text }]);
     try {
-      const result = await api<ChatResponse>('/chat', 'POST', { message: text, target_id: target ?? null });
+      const result = await api<ChatResponse>('/chat', 'POST', { message: text, target_id: target ?? null, confirmation_id: pending });
       setMessages(old => [...old, { role: 'assistant', text: result.message }]);
-      setPending(Boolean(result.confirmation));
+      setPending(result.confirmation?.confirmation_id);
       if (result.refresh) onRefresh();
     } catch (e) { setMessages(old => [...old, { role: 'error', text: (e as Error).message }]); }
     finally { setBusy(false); }

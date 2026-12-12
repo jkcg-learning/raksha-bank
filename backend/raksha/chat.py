@@ -10,7 +10,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from .config import settings
-from .db import BrowserSession, Confirmation, Meter, User
+from .db import BrowserSession, Meter, User
 from .domain import Banking, invoice_fields, public_user
 from .master import MasterBank, items
 from .security import BankError, euros_to_minor, format_euros
@@ -154,6 +154,7 @@ def answer(
     actor: User | None,
     message: str,
     selected_target: str | None,
+    confirmation_id: str | None = None,
 ) -> dict[str, Any]:
     """Answer or prepare a payment, requiring a later literal confirmation to send."""
     result: dict[str, Any]
@@ -188,19 +189,21 @@ def answer(
     }
     language = browser.messages[-1].get("language", "English") if browser.messages else "English"
     banking = Banking(db, master, actor) if actor else None
-    if browser.pending_id and normalized in yes | no:
+    if normalized in yes | no and (confirmation_id or browser.pending_id):
         if not banking:
             raise BankError(401, "login", "Log in before confirming a payment.")
-        draft = db.get(Confirmation, browser.pending_id)
-        if not draft:
+        if not confirmation_id:
             raise BankError(409, "confirmation", "Prepare a payment before confirming it.")
+        draft = banking.reviewed(browser, confirmation_id, "chat", selected_target)
+        if draft.state != "pending" or draft.id != browser.pending_id:
+            raise BankError(409, "confirmation", "This payment is no longer pending.")
         if normalized in no:
             draft.state = "cancelled"
             browser.pending_id = None
             db.commit()
             result = {"message": localize(db, "Payment cancelled. No transfer was sent.", language)}
         else:
-            banking.confirm(browser, draft.id)
+            banking.confirm(browser, draft)
             # Complete first; translation failures must never hide an already booked payment.
             text = "Payment completed in the master bank."
             try:
@@ -210,18 +213,17 @@ def answer(
             result = {
                 "message": text
                 + "\n"
-                + draft.payload["to_iban"]
+                + draft.payload["payment"]["to_iban"]
                 + " — "
-                + format_euros(draft.payload["amount_minor"]),
+                + format_euros(draft.payload["payment"]["amount_minor"]),
                 "refresh": True,
             }
         remember(db, browser, message, result["message"], language)
         return result
-    if browser.pending_id:
-        old = db.get(Confirmation, browser.pending_id)
-        if old and old.state == "pending":
-            old.state = "cancelled"
-        browser.pending_id = None
+    if banking and confirmation_id:
+        banking.reviewed(browser, confirmation_id, "chat", selected_target)
+        if browser.pending_id == confirmation_id:
+            banking.discard_pending(browser)
         db.commit()
     if normalized in yes | no:
         return {
@@ -285,7 +287,9 @@ def answer(
                 if euros_to_minor(intent.amount) not in explicit_amounts:
                     raise BankError(422, "details", "Type the exact EUR amount in your message.")
                 iban, amount = intent.iban, intent.amount
-            draft = banking.prepare(browser, target, iban, amount)
+            draft = banking.prepare(
+                browser, target, iban, amount, channel="chat", selection=selected_target
+            )
             prompt = localize(
                 db,
                 "Review this payment. Reply Confirm in your next message to send it, or Cancel to stop. No money has moved yet.",
@@ -296,12 +300,12 @@ def answer(
                 + "\n"
                 + target.display_name
                 + "\n"
-                + draft.payload["to_iban"]
+                + draft.payload["payment"]["to_iban"]
                 + " — "
-                + format_euros(draft.payload["amount_minor"]),
+                + format_euros(draft.payload["payment"]["amount_minor"]),
                 "confirmation": {
                     "confirmation_id": draft.id,
-                    **draft.payload,
+                    **draft.payload["payment"],
                     "client": public_user(target),
                 },
             }
