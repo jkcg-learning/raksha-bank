@@ -33,6 +33,7 @@ The brief specifies 10 clients (five standard and five premium), one advisor, an
 | [Team](docs/TEAM.md) | How to join and what team details are pending |
 | [Contributing](CONTRIBUTING.md) | Issues, branches, pull requests, and checks |
 | [Security](SECURITY.md) | Private reporting and token-handling expectations |
+| [Deployment](docs/DEPLOY.md) | Containers, local run, going public, patch and rollback |
 | [Agent instructions](AGENTS.md) | Engineering rules for future implementation |
 
 ## Decisions still needed

@@ -1,0 +1,38 @@
+# One public origin for the website and API, so the session cookie, CSRF token and
+# Origin checks stay same-origin. SITE_ADDRESS is ":80" locally (plain HTTP) and the
+# public domain name in production, where Caddy obtains a TLS certificate itself.
+{
+	admin off
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	request_body {
+		max_size 3MB
+	}
+
+	# Caddy replaces any client-supplied X-Forwarded-For with the real peer address,
+	# so the API's per-client rate limits cannot be spoofed or collapsed into one IP.
+	@backend path /api/* /healthz
+	handle @backend {
+		reverse_proxy api:8000 {
+			transport http {
+				read_timeout 75s
+			}
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+		header {
+			Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+			-Server
+		}
+	}
+}
