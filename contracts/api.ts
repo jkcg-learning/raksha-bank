@@ -9,6 +9,7 @@ export interface SessionInfo {
   user: User | null;
   csrf_token: string;
   chat_available: boolean;
+  model_configured: boolean;
   demo: boolean;
   payment_hold_until: number | null;
 }

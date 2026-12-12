@@ -93,7 +93,7 @@ cd frontend
 ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Visit [the local app](http://127.0.0.1:5173/). Vite proxies `/healthz` and `/api` to FastAPI. Expect a healthy database, a guest session, an unavailable assistant and a sign-in requirement for account data. Stop both processes after checking. The guest check does not exercise signup or real banking.
+Visit [the local app](http://127.0.0.1:5173/). Vite proxies `/healthz` and `/api` to FastAPI. Expect a healthy database, a guest session, basic chat with signup guidance and a sign-in requirement for account data. Stop both processes after checking. The guest check does not exercise signup or real banking.
 
 ### Optional OpenRouter chat
 

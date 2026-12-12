@@ -300,13 +300,19 @@ def exercise(page, url, ledger, report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--recurring", action="store_true", help="Only run checks 1–7")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--no-model",
+        action="store_true",
+        help="Exercise chat without provider keys or a test driver",
+    )
+    mode.add_argument(
         "--codex",
         action="store_true",
         help="Use the local ChatGPT sign-in for live Codex classification",
     )
     args = parser.parse_args()
-    driver = model_reply
+    driver = None if args.no_model else model_reply
     if args.codex:
         from raksha.codex_local import CodexLocal
 

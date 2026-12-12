@@ -6,6 +6,10 @@ Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pul
 
 The [operator handoff](../monitor/CLOUD.md) covers the Local and Cloud views. Public homepage and readiness checks need no bank credentials. Private metrics, logs, traces and protection status require an observed API worker, a separate HTTPS collector and a laptop read credential. The default Railway startup leaves export disabled. Confirm coverage in the selected environment before interpreting a zero count.
 
+## Railway chat recovery
+
+The deployed guest endpoint returned HTTP 503 with `chat_unconfigured` on a signup question. [Basic banking help](CHAT_SECURITY.md#banking-help-without-a-model-key) now handles common requests without a model key. The composer remains usable and `GET /api/session` distinguishes `chat_available` from `model_configured`. The [post-deployment check](DEPLOYMENT.md#post-deployment-guest-checks) now requests signup guidance as well as security status. Verify the public web and API together after release.
+
 ## Local chatbot and dashboard integration
 
 The [Codex demo](CHAT_SECURITY.md) runs with `make codex`. It includes a real CLI driver, synthetic bank and private observer. The operator view has 21 signal categories and shows scan freshness, interval, session pauses and stale review closures. Admin chat can prioritize active categories. Session pauses use database-backed counters, independently of model availability. The regular stack still uses Mistral and its billing hold continues. See [verification](VERIFICATION.md) for test scope.

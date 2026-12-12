@@ -121,6 +121,7 @@ class SessionInfo(BaseModel):
     user: PublicIdentity | None
     csrf_token: str
     chat_available: bool
+    model_configured: bool
     demo: bool
     payment_hold_until: float | None
 
