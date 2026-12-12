@@ -27,7 +27,7 @@ make check
 git diff --check
 ```
 
-Keep changes focused. Confirm that documentation labels unknowns honestly and that no API contract, successful deployment, or application capability is claimed before it exists.
+Sync from `origin/main` before you start. Update AGENTS.md, [HANDOFF.md](docs/HANDOFF.md) and the relevant guides in the same pull request as any behavior change. CI rejects behavior changes without documentation, unless the PR body says `Docs: not needed - <reason>`. Keep changes focused. Confirm that documentation labels unknowns honestly and that no API contract, successful deployment, or application capability is claimed before it exists.
 
 Open a pull request and include both `Refs #N` and `Fixes #N`, replacing `N` with the issue number. Describe the resulting behavior or documentation improvement and the checks you ran. Wait for checks and owner review before merging. After merge, check CI on `main` before marking the work Done.
 
