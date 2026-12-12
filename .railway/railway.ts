@@ -1,0 +1,51 @@
+// Raksha Bank on Railway: public web (nginx + React), private API (FastAPI), PostgreSQL.
+// Preview with `railway config plan`, apply with `railway config apply`. See docs/DEPLOYMENT.md.
+// Secrets are never written here: preserve() keeps values set with `railway variables --set`.
+import { defineRailway, github, postgres, preserve, project, service } from "railway/iac";
+
+const REPO = "jkcg-learning/raksha-bank";
+const REGION = "europe-west4-drams3a"; // Amsterdam: closest Railway region to Paris
+
+export default defineRailway(() => {
+  const db = postgres("Postgres", { region: REGION });
+
+  const api = service("api", {
+    source: github(REPO, { branch: "main" }),
+    build: { builder: "DOCKERFILE", dockerfilePath: "backend/Dockerfile" },
+    healthcheck: "/healthz",
+    healthcheckTimeout: 60,
+    regions: { [REGION]: 1 },
+    env: {
+      // Private network only: the API has no public domain.
+      API_HOST: "::",
+      API_PORT: "8000",
+      PORT: "8000",
+      DATABASE_URL: db.env.DATABASE_URL,
+      // Railway edge + nginx both append to X-Forwarded-For.
+      TRUSTED_PROXY_HOPS: "2",
+      SECURE_COOKIES: "true",
+      ALLOWED_ORIGINS: "https://${{raksha-bank.RAILWAY_PUBLIC_DOMAIN}}",
+      RATE_LIMITS_ENABLED: "true",
+      // Secrets: set once with `railway variables --service api --set ...`, never committed.
+      TOKEN_ENCRYPTION_KEY: preserve(),
+      MASTER_SYSTEM_TOKEN: preserve(),
+      MISTRAL_API_KEY: preserve(),
+    },
+  });
+
+  const web = service("raksha-bank", {
+    source: github(REPO, { branch: "main" }),
+    build: { builder: "DOCKERFILE", dockerfilePath: "frontend/Dockerfile" },
+    healthcheck: "/",
+    regions: { [REGION]: 1 },
+    networking: {
+      serviceDomains: { "raksha-bank-production.up.railway.app": { port: 8080 } },
+    },
+    env: {
+      PORT: "8080",
+      API_UPSTREAM: "api.railway.internal:8000",
+    },
+  });
+
+  return project("vigilant-wonder", { resources: [db, api, web] });
+});

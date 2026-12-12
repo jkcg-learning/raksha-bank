@@ -21,3 +21,5 @@ docs
 .claude
 **/.venv
 **/*.tsbuildinfo
+.genesis
+.railway

@@ -7,9 +7,15 @@ A responsive virtual bank with a Mistral-powered assistant for the **Paris AI Ha
 
 React, TypeScript, and Tailwind provide the interface; FastAPI enforces identity and permissions; PostgreSQL stores local authentication, encrypted integration tokens, sessions, and confirmation state. The organizers' master bank remains authoritative for balances, payments, profiles, and documents.
 
-**Current status:** locally runnable; no public deployment. Banking read/write flows have live synthetic-user smoke coverage. Live Mistral verification is blocked by HTTP 402 from the supplied API account. See [verification](docs/VERIFICATION.md) for precise evidence and remaining limits.
+**Live:** https://raksha-bank-production.up.railway.app on Railway. Every merge to `main` deploys automatically; see [deployment](docs/DEPLOYMENT.md).
+
+**Current status:** Banking read/write flows have live synthetic-user smoke coverage. Live Mistral verification is blocked by HTTP 402 from the supplied API account. See [verification](docs/VERIFICATION.md) for precise evidence and remaining limits.
 
 The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day checklist](docs/EVENT_DAY.md), [permissions](docs/PRODUCT.md) and [match playbook](docs/PLAYBOOK.md) for the remaining checks and responsibilities.
+
+## Deployment (Railway)
+
+The infrastructure is defined in [.railway/railway.ts](.railway/railway.ts): a public web service, a private API and PostgreSQL in the EU. Secrets live only in Railway service variables. Merging a green PR into `main` ships it. Read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before changing infrastructure, secrets or proxy settings.
 
 ## Run locally
 

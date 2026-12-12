@@ -82,6 +82,9 @@ class Meter(Base):
 
 def build_engine(url: str) -> Any:
     """Create a database engine; SQLite is supported only for isolated tests."""
+    # Hosted PostgreSQL (e.g. Railway) supplies postgresql://; use the installed psycopg 3 driver.
+    if url.startswith(("postgres://", "postgresql://")):
+        url = "postgresql+psycopg://" + url.split("://", 1)[1]
     kwargs: dict[str, Any] = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
