@@ -374,7 +374,7 @@ Every issue shares this acceptance criterion: **the 16 organizer journeys in `e2
 
 Recommended order for the event, highest value per minute first: S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14.
 
-**S1 (#20): Real client IP, per-identity rate limits, progressive login delay** (APP-01, ID-01b)
+**S1 (#20): Real client IP, per-identity rate limits, progressive login delay** — *Status: implemented. Runtime `rl_*` flags move to S3; the global 600/min safety net is deferred.* (APP-01, ID-01b)
 - **Problem:** Behind nginx, every request shares one IP, so one attacker can throttle the checker and every user.
 - **Smallest slice:**
   - Nginx `X-Forwarded-For` / `X-Real-IP`.

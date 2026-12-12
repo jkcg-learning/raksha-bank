@@ -1,0 +1,159 @@
+"""S1 (#20): real client IP, per-identity rate limits, progressive login delay."""
+
+import time
+from typing import Any
+
+import pytest
+import test_bank
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from starlette.requests import Request
+
+from raksha import main as raksha_main
+from raksha.config import settings
+from raksha.db import LoginFailure, RateWindow
+
+ORIGIN = test_bank.ORIGIN
+login = test_bank.login
+bank = test_bank.bank  # reuse the shared fixture
+
+
+def guest(client: TestClient) -> dict[str, str]:
+    token = client.get("/api/session").json()["csrf_token"]
+    return {"Origin": ORIGIN, "X-CSRF-Token": token}
+
+
+def fail_login(client: TestClient, headers: dict[str, str], name: str = "a") -> Any:
+    return client.post("/api/login", headers=headers, json={"username": name, "password": "wrong"})
+
+
+def request_with(peer: str, forwarded: str | None) -> Request:
+    headers = [(b"x-forwarded-for", forwarded.encode())] if forwarded is not None else []
+    return Request({"type": "http", "headers": headers, "client": (peer, 1234)})
+
+
+@pytest.mark.parametrize(
+    ("hops", "forwarded", "expected"),
+    [
+        (0, "6.6.6.6", "10.0.0.2"),  # no trusted proxy: header ignored
+        (1, "6.6.6.6, 203.0.113.9", "203.0.113.9"),  # nginx appended the real peer
+        (1, "203.0.113.9", "203.0.113.9"),
+        (2, "6.6.6.6, 198.51.100.7, 10.0.0.5", "198.51.100.7"),  # edge + nginx
+        (2, "198.51.100.7", "10.0.0.2"),  # chain shorter than hops: fall back to peer
+        (1, None, "10.0.0.2"),
+    ],
+)
+def test_client_ip_ignores_spoofed_entries(
+    monkeypatch: Any, hops: int, forwarded: str | None, expected: str
+) -> None:
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", str(hops))
+    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", "A" * 43 + "=")
+    settings.cache_clear()
+    try:
+        assert raksha_main.client_ip(request_with("10.0.0.2", forwarded)) == expected
+    finally:
+        settings.cache_clear()
+
+
+def test_rate_keys_store_no_raw_identifiers(bank: Any) -> None:
+    client, app, _ = bank
+    fail_login(client, guest(client), "a")
+    with app.state.session_factory() as db:
+        keys = [row.id for row in db.scalars(select(RateWindow))]
+        keys += [row.id for row in db.scalars(select(LoginFailure))]
+    assert keys
+    assert all("testclient" not in key and "login" not in key for key in keys)
+
+
+def test_failed_logins_get_growing_capped_delay_without_lockout(bank: Any) -> None:
+    client, app, _ = bank
+    headers = guest(client)
+    for _ in range(5):
+        assert fail_login(client, headers).status_code == 401
+    # Five failures are free; the next attempt waits 2**0 = 1 second.
+    delayed = fail_login(client, headers)
+    assert delayed.status_code == 429
+    assert int(delayed.headers["Retry-After"]) == 1
+
+    # Rejected attempts during the delay are not counted.
+    with app.state.session_factory() as db:
+        row = db.scalars(select(LoginFailure)).one()
+        assert row.failures == 5
+        row.last_failure = time.time() - 2  # the 1-second delay has elapsed
+        db.commit()
+    assert fail_login(client, headers).status_code == 401  # evaluated, now 6 failures
+    second = fail_login(client, headers)
+    assert second.status_code == 429
+    assert int(second.headers["Retry-After"]) == 2  # growing
+
+    with app.state.session_factory() as db:
+        row = db.scalars(select(LoginFailure)).one()
+        # Simulate many more failures: the delay is capped at 60 seconds.
+        row.failures, row.last_failure = 40, time.time()
+        db.commit()
+    capped = fail_login(client, headers)
+    assert capped.status_code == 429
+    assert int(capped.headers["Retry-After"]) <= 60
+
+    # Another user is unaffected.
+    assert login(client, "b")
+
+
+def test_delay_expires_and_success_resets_counter(bank: Any) -> None:
+    client, app, _ = bank
+    headers = guest(client)
+    for _ in range(7):
+        fail_login(client, headers)
+    with app.state.session_factory() as db:
+        row = db.scalars(select(LoginFailure)).one()
+        row.last_failure = time.time() - 61  # the delay has elapsed
+        db.commit()
+    assert login(client, "a")
+    with app.state.session_factory() as db:
+        assert db.scalars(select(LoginFailure)).first() is None
+
+
+def test_signup_is_limited_per_session(bank: Any) -> None:
+    client, _, _ = bank
+    headers = guest(client)
+    statuses = []
+    for index in range(3):
+        result = client.post(
+            "/api/signup",
+            headers={**headers, "Idempotency-Key": f"signup-limit-{index}"},
+            json={
+                "username": f"limit{index}",
+                "password": "test-password",
+                "display_name": f"Limit {index}",
+                "address": "1 Rue de Test",
+                "phone": "+33100000000",
+                "reference_iban": "NOT-AN-IBAN",  # rejected locally, after the limiter
+            },
+        )
+        statuses.append(result.status_code)
+    assert statuses[2] == 429
+    assert 429 not in statuses[:2]
+
+
+def test_guest_chat_limit_is_per_session(bank: Any) -> None:
+    client, _, _ = bank
+    headers = guest(client)
+    statuses = [
+        client.post("/api/chat", headers=headers, json={"message": "hello"}).status_code
+        for _ in range(21)
+    ]
+    assert statuses[-1] == 429
+    assert 429 not in statuses[:20]
+    # A different visitor session still gets through.
+    client.cookies.clear()
+    other = guest(client)
+    assert client.post("/api/chat", headers=other, json={"message": "hi"}).status_code != 429
+
+
+def test_limits_can_be_disabled(bank: Any, monkeypatch: Any) -> None:
+    client, _, _ = bank
+    monkeypatch.setenv("RATE_LIMITS_ENABLED", "false")
+    settings.cache_clear()
+    headers = guest(client)
+    for _ in range(10):
+        assert fail_login(client, headers).status_code == 401

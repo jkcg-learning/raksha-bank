@@ -11,6 +11,19 @@ flowchart LR
     API --> Mistral[Mistral: intent and language]
 ```
 
+## Rate limits and client identity (S1, #20)
+
+Limits are stored in PostgreSQL `rate_windows` under HMAC keys. No raw IP or username is stored.
+
+| Bucket | Limit |
+| --- | --- |
+| Login per IP | 60 per minute |
+| Login per username | 5 free failures per 15 minutes, then a `Retry-After` of 2^(n-5) seconds, capped at 60 seconds. There is no lockout, and a success resets the counter. |
+| Signup | 5 per hour per IP, 2 per hour per session, 30 per hour globally |
+| Chat | 60 per minute per IP; 30 per minute per signed-in user; 20 per minute per guest session |
+
+A 429 response carries `Retry-After`. The client IP is the `X-Forwarded-For` entry `TRUSTED_PROXY_HOPS` places from the right. Entries further left are client-supplied and ignored. Set the value to the exact number of proxies that append to the header: 1 for local nginx, 2 behind a PaaS edge plus nginx. If the API port is ever exposed, set it to 0. `RATE_LIMITS_ENABLED=false` is the emergency off switch; runtime per-bucket flags arrive with S3 (#22).
+
 ## Trust and data boundaries
 
 - The browser sends an opaque HttpOnly cookie and a CSRF header. The API checks allowed origins on writes, validates the session, and rechecks the live actor's role/status.

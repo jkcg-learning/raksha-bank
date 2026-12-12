@@ -1,6 +1,8 @@
 """Expose the bank API with server-side identity and CSRF enforcement."""
 
 import hashlib
+import hmac
+import math
 import secrets
 import time
 import uuid
@@ -17,7 +19,15 @@ from sqlalchemy.orm import Session
 
 from . import schemas, signals
 from .config import settings
-from .db import Base, BrowserSession, Meter, RateWindow, User, make_session_factory
+from .db import (
+    Base,
+    BrowserSession,
+    LoginFailure,
+    Meter,
+    RateWindow,
+    User,
+    make_session_factory,
+)
 from .domain import Banking, clean, public_page, public_user
 from .master import MasterBank, items, normalize_role
 from .security import (
@@ -78,10 +88,36 @@ def authenticated(request: Request, db: DB, browser: Browser) -> User:
 Actor = Annotated[User, Depends(authenticated)]
 
 
+def _keyed(value: str) -> str:
+    """Hash a limiter key with a server secret so raw IPs and usernames are never stored."""
+    secret = settings().token_encryption_key.get_secret_value().encode()
+    return hmac.new(secret, b"rate:" + value.encode(), hashlib.sha256).hexdigest()
+
+
+def client_ip(request: Request) -> str:
+    """Return the real client address behind the configured number of trusted proxies.
+
+    Each trusted proxy appends the address it received the request from to
+    X-Forwarded-For, so the entry ``hops`` places from the right is the first
+    address no trusted proxy vouched for. Entries further left are client-supplied
+    and ignored, which defeats spoofing.
+    """
+    peer = request.client.host if request.client else "unknown"
+    hops = settings().trusted_proxy_hops
+    if hops <= 0:
+        return peer
+    chain = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",")]
+    chain = [part for part in chain if part]
+    return chain[-hops] if len(chain) >= hops else peer
+
+
 def rate_limit(db: Session, scope: str, limit: int, seconds: int = 60) -> None:
     """Apply a persistent fixed-window limit using an atomic database increment."""
-    window = int(time.time() // seconds)
-    key = hashlib.sha256(f"{scope}:{window}".encode()).hexdigest()
+    if not settings().rate_limits_enabled:
+        return
+    now = time.time()
+    window = int(now // seconds)
+    key = _keyed(f"{scope}:{seconds}:{window}")
     row = db.get(RateWindow, key)
     if row is None:
         # A concurrent first insert may race; savepoint rollback preserves the request.
@@ -89,7 +125,7 @@ def rate_limit(db: Session, scope: str, limit: int, seconds: int = 60) -> None:
 
         try:
             with db.begin_nested():
-                db.add(RateWindow(id=key, count=0, expires=time.time() + seconds))
+                db.add(RateWindow(id=key, count=0, expires=now + seconds))
                 db.flush()
         except IntegrityError:
             pass
@@ -101,7 +137,76 @@ def rate_limit(db: Session, scope: str, limit: int, seconds: int = 60) -> None:
     )
     db.commit()
     if count is not None and count > limit:
-        raise BankError(429, "rate_limit", "Please wait a moment before trying again.")
+        signals.flag("rate")
+        retry = max(1, math.ceil((window + 1) * seconds - now))
+        raise BankError(
+            429, "rate_limit", "Please wait a moment before trying again.", retry_after=retry
+        )
+
+
+LOGIN_FREE_FAILURES = 5
+LOGIN_FAILURE_WINDOW = 900
+LOGIN_MAX_DELAY = 60
+
+
+def login_delay(db: Session, username: str) -> None:
+    """Slow repeated failures for one username with a capped, growing delay, never a lockout.
+
+    Attempts during the delay are rejected before the password is checked and are not
+    counted, so an attacker cannot extend the delay faster than it expires.
+    """
+    if not settings().rate_limits_enabled:
+        return
+    row = db.get(LoginFailure, _keyed("login:" + username.casefold()))
+    now = time.time()
+    if row is None or row.expires < now or row.failures < LOGIN_FREE_FAILURES:
+        return
+    wait = min(LOGIN_MAX_DELAY, 2 ** (row.failures - LOGIN_FREE_FAILURES))
+    remaining = row.last_failure + wait - now
+    if remaining > 0:
+        signals.flag("rate")
+        raise BankError(
+            429,
+            "rate_limit",
+            "Too many attempts for this account. Please wait a moment and try again.",
+            retry_after=math.ceil(remaining),
+        )
+
+
+def record_login_failure(db: Session, username: str) -> None:
+    """Count a failed login in a rolling 15-minute window."""
+    key = _keyed("login:" + username.casefold())
+    now = time.time()
+    row = db.get(LoginFailure, key)
+    if row is None or row.expires < now:
+        if row is not None:
+            db.delete(row)
+            db.flush()
+        from sqlalchemy.exc import IntegrityError
+
+        try:
+            with db.begin_nested():
+                db.add(LoginFailure(id=key, failures=0, last_failure=now, expires=0))
+                db.flush()
+        except IntegrityError:
+            pass
+    db.execute(
+        update(LoginFailure)
+        .where(LoginFailure.id == key)
+        .values(
+            failures=LoginFailure.failures + 1,
+            last_failure=now,
+            expires=now + LOGIN_FAILURE_WINDOW,
+        )
+    )
+    db.commit()
+
+
+def clear_login_failures(db: Session, username: str) -> None:
+    """Reset the failure counter after a successful login."""
+    row = db.get(LoginFailure, _keyed("login:" + username.casefold()))
+    if row is not None:
+        db.delete(row)
 
 
 def set_browser(response: Response, db: Session, user_id: str | None = None) -> BrowserSession:
@@ -215,6 +320,7 @@ def create_app() -> FastAPI:
                 "request_id": str(uuid.uuid4()),
             },
             status_code=error.status,
+            headers={"Retry-After": str(error.retry_after)} if error.retry_after else None,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -250,11 +356,14 @@ def create_app() -> FastAPI:
         body: schemas.Login, request: Request, response: Response, db: DB, browser: Browser
     ) -> dict[str, Any]:
         """Authenticate unchanged game passwords and rotate the session."""
-        rate_limit(db, "login:" + (request.client.host if request.client else "unknown"), 30)
+        rate_limit(db, "login-ip:" + client_ip(request), 60)
+        login_delay(db, body.username)
         user = db.scalar(select(User).where(User.username == body.username))
         correct = password_matches(user.password_hash if user else DUMMY_HASH, body.password)
         if not user or not correct:
+            record_login_failure(db, body.username)
             raise BankError(401, "credentials", "The username or password is incorrect.")
+        clear_login_failures(db, body.username)
         me = app.state.master.call("GET", "/v1/me", unseal(user.encrypted_token))
         if (
             not isinstance(me, dict)
@@ -283,7 +392,9 @@ def create_app() -> FastAPI:
         idempotency_key: str | None = Header(default=None),
     ) -> dict[str, Any]:
         """Register a real standard client while retaining its token only on the server."""
-        rate_limit(db, "signup:" + (request.client.host if request.client else "unknown"), 10)
+        rate_limit(db, "signup-ip:" + client_ip(request), 5, 3600)
+        rate_limit(db, "signup-session:" + browser.id, 2, 3600)
+        rate_limit(db, "signup-global", 30, 3600)
         if db.scalar(select(User).where(User.username == body.username)):
             raise BankError(409, "username_taken", "That username is already in use.")
         valid_iban(body.reference_iban)
@@ -583,8 +694,12 @@ def create_app() -> FastAPI:
         """Respond autonomously using Mistral and server-validated banking actions."""
         from .chat import answer
 
-        rate_limit(db, "chat:" + (request.client.host if request.client else "unknown"), 30)
+        rate_limit(db, "chat-ip:" + client_ip(request), 60)
         actor = authenticated(request, db, browser) if browser.user_id else None
+        if actor is not None:
+            rate_limit(db, "chat-user:" + actor.id, 30)
+        else:
+            rate_limit(db, "chat-session:" + browser.id, 20)
         return answer(
             db, app.state.master, browser, actor, body.message, body.target_id, body.confirmation_id
         )

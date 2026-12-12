@@ -61,6 +61,16 @@ class RateWindow(Base):
     expires: Mapped[float] = mapped_column(Float, default=lambda: time.time() + 60)
 
 
+class LoginFailure(Base):
+    """Track failed logins per keyed username hash for progressive delay, never lockout."""
+
+    __tablename__ = "login_failures"
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_failure: Mapped[float] = mapped_column(Float, default=time.time)
+    expires: Mapped[float] = mapped_column(Float, default=lambda: time.time() + 900)
+
+
 class Meter(Base):
     """Reserve model-call budget atomically across processes."""
 
