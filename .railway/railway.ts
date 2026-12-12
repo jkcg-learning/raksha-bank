@@ -56,6 +56,10 @@ export default defineRailway(() => {
       SECURE_COOKIES: "true",
       ALLOWED_ORIGINS: "https://${{raksha-bank.RAILWAY_PUBLIC_DOMAIN}}",
       RATE_LIMITS_ENABLED: "true",
+      // Owner decision 2026-12-12: production chat goes through OpenRouter (routed to Mistral).
+      LLM_PROVIDER: "openrouter",
+      OPENROUTER_MODEL: "mistralai/mistral-small-2603",
+      OPENROUTER_ENDPOINT: "https://openrouter.ai/api/v1/chat/completions",
       MONITOR_WRITE_TOKEN: preserve(),
       MONITOR_CERT_PEM: preserve(),
       ...(stage === "connected" ? {
