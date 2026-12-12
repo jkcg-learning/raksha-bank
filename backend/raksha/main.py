@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import math
+import re
 import secrets
 import time
 import uuid
@@ -266,6 +267,9 @@ def write_key(key: str | None, actor_id: str, action: str) -> str:
     if not key or len(key) > 100:
         raise BankError(422, "idempotency", "This action needs an Idempotency-Key.")
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"raksha:{actor_id}:{action}:{key}"))
+
+
+USER_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
 
 
 def require_admin(actor: User) -> None:
@@ -743,6 +747,9 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
     ) -> Any:
         """Apply only the explicitly selected administrative operation."""
         require_admin(actor)
+        # The ID becomes an upstream path segment: refuse "?", "#", "%", spaces and dot segments.
+        if not USER_ID.fullmatch(user_id):
+            raise BankError(422, "validation", "Check the form fields and try again.")
         payload: dict[str, Any] = {"version": body.version}
         if body.field != "close":
             field = "limit_minor" if body.field == "limit" else body.field
