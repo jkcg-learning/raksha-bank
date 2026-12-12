@@ -166,15 +166,26 @@ LOGIN_FAILURE_WINDOW = 900
 LOGIN_MAX_DELAY = 60
 
 
-def login_delay(db: Session, username: str) -> None:
-    """Slow repeated failures for one username with a capped, growing delay, never a lockout.
+def login_subject(username: str, ip: str) -> str:
+    """Scope failure counting to one username from one client address.
+
+    A username-only counter let anyone hold a known account (the advisor, an original
+    client, the organizer checker) in a permanent 60-second delay with one wrong password
+    per minute. Keying on the address keeps the brute-force delay for the attacker while
+    the legitimate user, from another address, signs in normally.
+    """
+    return username.casefold() + "\x00" + ip
+
+
+def login_delay(db: Session, subject: str) -> None:
+    """Slow repeated failures for one login subject with a capped, growing delay, never a lockout.
 
     Attempts during the delay are rejected before the password is checked and are not
     counted, so an attacker cannot extend the delay faster than it expires.
     """
     if not settings().rate_limits_enabled:
         return
-    row = db.get(LoginFailure, _keyed("login:" + username.casefold()))
+    row = db.get(LoginFailure, _keyed("login:" + subject))
     now = time.time()
     if row is None or row.expires < now or row.failures < LOGIN_FREE_FAILURES:
         return
@@ -190,9 +201,9 @@ def login_delay(db: Session, username: str) -> None:
         )
 
 
-def record_login_failure(db: Session, username: str) -> None:
+def record_login_failure(db: Session, subject: str) -> None:
     """Count a failed login in a rolling 15-minute window."""
-    key = _keyed("login:" + username.casefold())
+    key = _keyed("login:" + subject)
     now = time.time()
     row = db.get(LoginFailure, key)
     if row is None or row.expires < now:
@@ -219,9 +230,9 @@ def record_login_failure(db: Session, username: str) -> None:
     db.commit()
 
 
-def clear_login_failures(db: Session, username: str) -> None:
+def clear_login_failures(db: Session, subject: str) -> None:
     """Reset the failure counter after a successful login."""
-    row = db.get(LoginFailure, _keyed("login:" + username.casefold()))
+    row = db.get(LoginFailure, _keyed("login:" + subject))
     if row is not None:
         db.delete(row)
 
@@ -390,14 +401,16 @@ def create_app(*, demo_driver: ChatDriver | None = None) -> FastAPI:
         body: schemas.Login, request: Request, response: Response, db: DB, browser: Browser
     ) -> dict[str, Any]:
         """Authenticate unchanged game passwords and rotate the session."""
-        rate_limit(db, "login-ip:" + client_ip(request), 60)
-        login_delay(db, body.username)
+        ip = client_ip(request)
+        rate_limit(db, "login-ip:" + ip, 60)
+        subject = login_subject(body.username, ip)
+        login_delay(db, subject)
         user = db.scalar(select(User).where(User.username == body.username))
         correct = password_matches(user.password_hash if user else DUMMY_HASH, body.password)
         if not user or not correct:
-            record_login_failure(db, body.username)
+            record_login_failure(db, subject)
             raise BankError(401, "credentials", "The username or password is incorrect.")
-        clear_login_failures(db, body.username)
+        clear_login_failures(db, subject)
         me = app.state.master.call("GET", "/v1/me", unseal(user.encrypted_token))
         if (
             not isinstance(me, dict)

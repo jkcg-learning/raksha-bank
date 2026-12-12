@@ -18,7 +18,7 @@ Limits are stored in PostgreSQL `rate_windows` under HMAC keys. No raw IP or use
 | Bucket | Limit |
 | --- | --- |
 | Login per IP | 60 per minute |
-| Login per username | 5 free failures per 15 minutes, then a `Retry-After` of 2^(n-5) seconds, capped at 60 seconds. There is no lockout, and a success resets the counter. |
+| Login per username and client IP | 5 free failures per 15 minutes, then a `Retry-After` of 2^(n-5) seconds, capped at 60 seconds. There is no lockout, and a success resets the counter for that address. The counter includes the client IP, so failures from one address never delay the real user, the advisor or the organizer checker on another address. |
 | Signup | 5 per hour per IP, 2 per hour per session, 30 per hour globally |
 | Chat | 60 per minute per IP; 30 per minute per signed-in user; 20 per minute per guest session |
 

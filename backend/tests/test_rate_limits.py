@@ -167,3 +167,38 @@ def test_limits_can_be_disabled(bank: Any, monkeypatch: Any) -> None:
     headers = guest(client)
     for _ in range(10):
         assert fail_login(client, headers).status_code == 401
+
+
+def test_attacker_cannot_hold_a_known_user_in_login_delay(bank: Any, monkeypatch: Any) -> None:
+    """Pass 2 (#52): failures from one address must not delay the real user elsewhere."""
+    client, app, _ = bank
+    monkeypatch.setattr(settings(), "trusted_proxy_hops", 1)
+    attacker = {**guest(client), "X-Forwarded-For": "203.0.113.66"}
+    for _ in range(5):
+        assert fail_login(client, attacker).status_code == 401
+    with app.state.session_factory() as db:
+        row = db.scalars(select(LoginFailure)).one()
+        row.failures, row.last_failure = 40, time.time()  # a long-running guessing attack
+        db.commit()
+    blocked = fail_login(client, attacker)
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) <= 60
+
+    # The legitimate user on another address signs in at once with the right password.
+    data = client.get("/api/session").json()
+    owner = {
+        "Origin": ORIGIN,
+        "X-CSRF-Token": data["csrf_token"],
+        "X-Forwarded-For": "198.51.100.7",
+    }
+    result = client.post(
+        "/api/login", headers=owner, json={"username": "a", "password": "test-password"}
+    )
+    assert result.status_code == 200
+
+    # The attacker's delay survives the owner's success, and a correct guess still waits.
+    attacker = {**guest(client), "X-Forwarded-For": "203.0.113.66"}  # shared cookie jar
+    still = client.post(
+        "/api/login", headers=attacker, json={"username": "a", "password": "test-password"}
+    )
+    assert still.status_code == 429
