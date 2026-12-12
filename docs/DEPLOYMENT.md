@@ -1,8 +1,52 @@
-# Deployment preparation
+# Deployment
 
-No host is selected or provisioned. The owner asked for a recommendation after the local app works and requires approval before paid provisioning or deployment. The local preview is not reachable by other teams and does not meet the hackathon's public HTTPS requirement.
+**Live host: Railway.** The owner approved Railway on 2026-12-12. The infrastructure is defined in code in [.railway/railway.ts](../.railway/railway.ts).
 
-The reviewable artifacts are `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf.template`, `compose.yaml`, and the tested dependency lockfiles. The API image runs as a non-root user; the web image uses unprivileged Nginx. Build contexts exclude private files and environment secrets.
+| Item | Value |
+| --- | --- |
+| Public URL | https://raksha-bank-production.up.railway.app (register this on the game website) |
+| Project / environment | `vigilant-wonder` / `production`, region `europe-west4-drams3a` (Amsterdam) |
+| `raksha-bank` service | Web: `frontend/Dockerfile` (nginx + React), port 8080, the only public service |
+| `api` service | `backend/Dockerfile`, private only, at `api.railway.internal:8000` (IPv6, `API_HOST=::`) |
+| `Postgres` | Railway PostgreSQL. The API reads `DATABASE_URL` by reference. |
+
+**Every merge to `main` deploys automatically.** Both services build from `main`. Railway switches traffic only after the new deployment passes its health check (`/healthz` for the API, `/` for the web). A red health check leaves the previous deployment serving. Merge only green PRs.
+
+### Server-side configuration
+
+Settings live on the Railway services, never in Git:
+
+- **Non-secret settings** are in `.railway/railway.ts`: proxy hops, cookies, origins, ports, upstream.
+- **Secrets** are set once per service with stdin, so values never appear in shell history or logs:
+
+  ```sh
+  railway variable set TOKEN_ENCRYPTION_KEY --stdin --service api --skip-deploys   # set; never rotate during play
+  railway variable set MASTER_SYSTEM_TOKEN --stdin --service api --skip-deploys
+  railway variable set MISTRAL_API_KEY --stdin --service api
+  ```
+
+  `.railway/railway.ts` marks them `preserve()`, so applying the config never overwrites them. Changing `TOKEN_ENCRYPTION_KEY` makes every stored user token unreadable.
+- `TRUSTED_PROXY_HOPS=2`: the Railway edge and nginx both append to `X-Forwarded-For`. Re-verify with the client-attribution check below after any proxy change.
+
+### Change infrastructure
+
+```sh
+railway link                       # once: project vigilant-wonder, environment production
+(cd .railway && npm ci --ignore-scripts)
+railway config plan                # read-only preview
+railway config apply               # asks before applying; destructive changes need --confirm-destructive
+```
+
+Edit `.railway/railway.ts` in a PR, and paste the `plan` output into the PR body.
+
+### Operate during play
+
+- **Logs:** `railway logs --service api` (or `--service raksha-bank`). API access logs are off by design. Use the security event log from S2 (#21) once it lands.
+- **Emergency switches**, which take effect on the next deploy (about 1–2 minutes):
+  - `railway variable set RATE_LIMITS_ENABLED=false --service api`
+  - S3 (#22) adds runtime flags that need no deploy.
+- **Rollback:** in the Railway dashboard, open the service, then Deployments, and redeploy the previous successful deployment. Alternatively, revert the commit on `main`. Never delete the Postgres volume.
+- **Original users import:** run `make bootstrap` from a teammate laptop against the Railway database's public URL. `private/bootstrap.json` never goes onto the server.
 
 ## Required hosting shape
 
@@ -28,10 +72,18 @@ Use the current [Nginx template](../frontend/nginx.conf.template) and [Compose f
 
 For each approved patch, prepare and check the replacement before switching traffic. Keep the prior revision available until the post-change checks pass. Record the impact of any interruption. A service check during downtime still counts.
 
+## Post-deployment guest checks
+
+After the owner approves the public host, set the GitHub Actions repository variable `RAKSHA_PUBLIC_ORIGIN` to its exact HTTPS origin without a path. Configure the host to report successful deployments to the GitHub `production` environment. The [guest workflow](../.github/workflows/post-deploy.yml) runs after that success event. For hosts without GitHub deployment events, run **Post-deployment guest checks** manually from Actions on `main` after deployment. A push alone does not run it. Missing configuration fails the check. The workflow never deploys the application or takes its target from an event URL.
+
+The [probe](../monitor/post_deploy.py) checks the homepage, database readiness, a fresh guest session with a Secure and HttpOnly cookie, guest denial on the admin security endpoint and a recent review scan through the fixed chat command `Check my session security`. It stops before chat on a demo or incompatible session response. It uses no bank credentials and makes no transfers. The command bypasses model calls, so a passing check leaves model availability unverified. Keep live provider tests paused during the billing hold.
+
+To run the same check from a trusted checkout with the backend dependencies installed and the approved variable exported, use `.venv/bin/python -m monitor.post_deploy`.
+
 ## Before go-live
 
 1. Resolve Mistral billing and pass actual model checks within the EUR 10 allowance.
-2. Select a host and present the concrete services, region, minimum spend, and deployment revision for owner approval.
+2. ~~Select a host~~ Done: Railway, approved 2026-12-12.
 3. Configure runtime secrets and import the supplied original identities privately.
 4. Verify all required user journeys through the public HTTPS address, from venue Wi-Fi and mobile data, within the organizer's timing limits.
 5. Record a rollback command and the previous verified image/revision. Database/token-encryption compatibility must be preserved during rollback.

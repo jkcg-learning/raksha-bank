@@ -39,9 +39,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Session Info Api Session Get"
+                  "$ref": "#/components/schemas/SessionInfo"
                 }
               }
             }
@@ -844,6 +842,25 @@
         }
       }
     },
+    "/api/admin/security": {
+      "get": {
+        "summary": "Security Summary",
+        "description": "Report recent process-local security activity without user or request data.",
+        "operationId": "security_summary_api_admin_security_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecuritySummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "summary": "Admin List",
@@ -987,7 +1004,7 @@
     "/api/chat": {
       "post": {
         "summary": "Chat",
-        "description": "Respond autonomously using Mistral and server-validated banking actions.",
+        "description": "Interpret chat with the server-selected driver and enforce banking rights.",
         "operationId": "chat_api_chat_post",
         "requestBody": {
           "content": {
@@ -1005,7 +1022,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "title": "Response Chat Api Chat Post"
+                  "$ref": "#/components/schemas/ChatReply"
                 }
               }
             }
@@ -1190,6 +1207,136 @@
         "title": "ChatInput",
         "description": "Accept a user message without trusting client-supplied conversation history."
       },
+      "ChatReply": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "warning": {
+            "type": "boolean",
+            "title": "Warning",
+            "default": false
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "invoice",
+                  "message"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "balance_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Minor"
+          },
+          "confirmation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refresh": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh"
+          },
+          "retain_review": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retain Review"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "ChatReply",
+        "description": "Expose only bank-selected text, display hints and a validated review."
+      },
+      "ChatReview": {
+        "properties": {
+          "confirmation_id": {
+            "type": "string",
+            "title": "Confirmation Id"
+          },
+          "from_account_id": {
+            "type": "string",
+            "title": "From Account Id"
+          },
+          "to_iban": {
+            "type": "string",
+            "title": "To Iban"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          },
+          "expires_at": {
+            "type": "number",
+            "title": "Expires At"
+          },
+          "client": {
+            "$ref": "#/components/schemas/PublicIdentity"
+          },
+          "instructions": {
+            "type": "string",
+            "title": "Instructions"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "confirmation_id",
+          "from_account_id",
+          "to_iban",
+          "amount_minor",
+          "expires_at",
+          "client",
+          "instructions"
+        ],
+        "title": "ChatReview",
+        "description": "Present the exact session-bound payment and its expiration to the customer."
+      },
       "DocumentUpload": {
         "properties": {
           "target_id": {
@@ -1238,6 +1385,30 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "InvoiceSource": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "label",
+          "created_at"
+        ],
+        "title": "InvoiceSource",
+        "description": "Tie an invoice review to the document selected by the server."
       },
       "Login": {
         "properties": {
@@ -1304,6 +1475,40 @@
         ],
         "title": "ProfileUpdate",
         "description": "Update only the profile fields a client may change."
+      },
+      "PublicIdentity": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "client",
+              "advisor",
+              "admin"
+            ],
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "role"
+        ],
+        "title": "PublicIdentity",
+        "description": "Expose the current bank identity and role without any credential fields."
       },
       "Schedule": {
         "properties": {
@@ -1417,6 +1622,116 @@
         ],
         "title": "ScheduleUpdate",
         "description": "Update a scheduled payment using its current organizer version."
+      },
+      "SecurityEvent": {
+        "properties": {
+          "event": {
+            "type": "string",
+            "title": "Event"
+          },
+          "at": {
+            "type": "number",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event",
+          "at"
+        ],
+        "title": "SecurityEvent",
+        "description": "Show a fixed category label and UTC timestamp only."
+      },
+      "SecuritySummary": {
+        "properties": {
+          "last_scan": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scan"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "holds": {
+            "type": "integer",
+            "title": "Holds"
+          },
+          "closed_reviews": {
+            "type": "integer",
+            "title": "Closed Reviews"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityEvent"
+            },
+            "type": "array",
+            "title": "Recent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "last_scan",
+          "events",
+          "holds",
+          "closed_reviews",
+          "recent"
+        ],
+        "title": "SecuritySummary",
+        "description": "Describe aggregate security observations since this API process started."
+      },
+      "SessionInfo": {
+        "properties": {
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "csrf_token": {
+            "type": "string",
+            "title": "Csrf Token"
+          },
+          "chat_available": {
+            "type": "boolean",
+            "title": "Chat Available"
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo"
+          },
+          "payment_hold_until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Hold Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "csrf_token",
+          "chat_available",
+          "demo",
+          "payment_hold_until"
+        ],
+        "title": "SessionInfo",
+        "description": "Identify whether this server is using a disposable demo ledger."
       },
       "Signup": {
         "properties": {

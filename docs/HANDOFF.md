@@ -2,6 +2,12 @@
 
 Start from **`main`**. [PR #11](https://github.com/jkcg-learning/raksha-bank/pull/11) added the working local environment, live API compatibility fixes, tests and containers. [Issue #3](https://github.com/jkcg-learning/raksha-bank/issues/3) remains open for full application acceptance.
 
+## Local chatbot and dashboard integration
+
+The [Codex demo](CHAT_SECURITY.md) runs with `make codex`. It includes a real CLI driver, synthetic bank and private observer. The operator view has 21 signal categories and shows scan freshness, interval, session pauses and stale review closures. Admin chat can prioritize active categories. Session pauses use database-backed counters, independently of model availability. The regular stack still uses Mistral and its billing hold continues. See [verification](VERIFICATION.md) for test scope.
+
+The [post-deployment guest check](DEPLOYMENT.md#post-deployment-guest-checks) needs the approved `RAKSHA_PUBLIC_ORIGIN` repository variable and a successful GitHub production deployment event or a manual run. The local rehearsal used an isolated API. Public verification remains pending.
+
 ## Get the latest work
 
 ```sh
@@ -42,7 +48,7 @@ The current deployment plan uses Nginx. Build contexts exclude local agent workt
 1. **Resolve Mistral billing.** The configured API key returns HTTP 402. The owner is handling this; further live calls are paused. Restart the API after changing `.env`, then verify guest help, exact balance, direct transfers, invoice payment, advisor named-client invoices, cancellation, and multilingual replies. Keep within EUR 10 and a provider-side cap.
 2. **Finish organizer acceptance.** All 16 journeys passed in the isolated browser suite. Live acceptance and payment booking remain unverified. Use only dedicated signup users for mutation checks, never original users during play.
 3. **Complete admin/advisor and failure QA.** Read-only screens and key guards are checked; final browser-driven admin creation/closure, schedule editing, advisor invoice scenarios, upstream failures, and live-model injection evaluations remain.
-4. **Select and approve hosting.** No deployment or paid resources exist. Use the reviewed containers and [deployment plan](DEPLOYMENT.md), configure HTTPS/cookies/origins, verify external reachability/service times, then register the URL with the organizers.
+4. **Hosting is live on Railway** at https://raksha-bank-production.up.railway.app. Remaining steps: set `MASTER_SYSTEM_TOKEN` and `MISTRAL_API_KEY`, import the original users, verify the journeys through the public URL from venue Wi-Fi and mobile data, then register the URL. See [DEPLOYMENT.md](DEPLOYMENT.md).
 5. **Keep the issue open until full acceptance.** The initial unfinished baseline was merged explicitly by the owner. Documentation CI alone is not application acceptance, and the local preview is not a public deployment.
 
 Use [VERIFICATION.md](VERIFICATION.md) for evidence and limitations. Follow the [shared engineering instructions](../AGENTS.md) when integrating parallel work.

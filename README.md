@@ -1,15 +1,25 @@
 # Raksha Bank
 
-A responsive virtual bank with a Mistral-powered assistant for the **Paris AI Hackathon — Cybersecurity Edition**, 12 December 2026.
+A virtual bank with a payment safety assistant and a private Codex demo for the **Paris AI Hackathon — Cybersecurity Edition**, 12 December 2026.
 
 [![Application checks](https://github.com/jkcg-learning/raksha-bank/actions/workflows/app.yml/badge.svg)](https://github.com/jkcg-learning/raksha-bank/actions/workflows/app.yml)
 [![Documentation checks](https://github.com/jkcg-learning/raksha-bank/actions/workflows/docs.yml/badge.svg)](https://github.com/jkcg-learning/raksha-bank/actions/workflows/docs.yml)
 
 React, TypeScript, and Tailwind provide the interface; FastAPI enforces identity and permissions; PostgreSQL stores local authentication, encrypted integration tokens, sessions, and confirmation state. The organizers' master bank remains authoritative for balances, payments, profiles, and documents.
 
-**Current status:** locally runnable; no public deployment. Banking read/write flows have live synthetic-user smoke coverage. Live Mistral verification is blocked by HTTP 402 from the supplied API account. See [verification](docs/VERIFICATION.md) for precise evidence and remaining limits.
+**Live:** https://raksha-bank-production.up.railway.app on Railway. Every merge to `main` deploys automatically; see [deployment](docs/DEPLOYMENT.md).
+
+**Current status:** Banking read/write flows have live synthetic-user smoke coverage. Live Mistral verification is blocked by HTTP 402 from the supplied API account. See [verification](docs/VERIFICATION.md) for precise evidence and remaining limits.
 
 The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day checklist](docs/EVENT_DAY.md), [permissions](docs/PRODUCT.md) and [match playbook](docs/PLAYBOOK.md) for the remaining checks and responsibilities.
+
+## Deployment (Railway)
+
+The infrastructure is defined in [.railway/railway.ts](.railway/railway.ts): a public web service, a private API and PostgreSQL in the EU. Secrets live only in Railway service variables. Merging a green PR into `main` ships it. Read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before changing infrastructure, secrets or proxy settings.
+
+## Try the chatbot and dashboard
+
+Run `make codex` on a trusted workstation with the project dependencies and a ChatGPT-signed-in Codex CLI 0.177.3. The [local demo](docs/CHAT_SECURITY.md) runs the actual banking UI, a synthetic ledger and a private operations dashboard. It uses ChatGPT plan usage and never contacts the organizer bank. The normal application still uses Mistral.
 
 ## Run locally
 
@@ -45,6 +55,8 @@ For live frontend editing, use the [host development commands](docs/LOCAL.md). T
 | Command | Purpose |
 | --- | --- |
 | `make setup` | Create the Python environment, install dependencies, and prepare local config |
+| `make codex` | Run trusted local Codex chat and the operations dashboard with simulated funds |
+| `make codex-check` | Run the synthetic browser journeys with real Codex calls, consuming ChatGPT plan usage |
 | `make dev` | Build/start the local container stack and import supplied identities |
 | `make stop` | Stop containers while preserving the database volume |
 | `make bootstrap` | Import supplied original identities using read-only calls |

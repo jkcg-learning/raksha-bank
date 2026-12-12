@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from . import signals
 from .db import BrowserSession, Confirmation, User
 from .master import MasterBank, items, unavailable
+from .monitor import require_payments
 from .security import BankError, euros_to_minor, unseal, valid_iban
 
 
@@ -154,6 +155,7 @@ class Banking:
         *,
         channel: Literal["web", "chat"] = "web",
         selection: str | None = None,
+        source_document: dict[str, str] | None = None,
     ) -> Confirmation:
         """Persist an immutable transfer draft bound to actor, session, and target."""
         account = self.account(target)
@@ -163,6 +165,7 @@ class Banking:
             "amount_minor": euros_to_minor(amount),
         }
         self.lock_session(browser)
+        require_payments(self.db, browser)
         self.discard_pending(browser)
         draft = Confirmation(
             id=str(uuid.uuid4()),
@@ -173,9 +176,12 @@ class Banking:
             payload={"payment": payload, "channel": channel, "selection": selection},
             expires=time.time() + 300,
         )
+        if source_document is not None:
+            draft.payload["document"] = source_document
         self.db.add(draft)
         browser.pending_id = draft.id
         self.db.commit()
+        signals.flag("draft")
         return draft
 
     def reviewed(
@@ -215,6 +221,7 @@ class Banking:
                 "expired",
                 "This confirmation expired or was cancelled. Prepare the payment again.",
             )
+        require_payments(self.db, browser)
         target = self.target(draft.target_id)
         account = self.account(target)
         if account["account_id"] != draft.payload["payment"]["from_account_id"]:
@@ -253,14 +260,16 @@ class Banking:
         return result
 
 
+# The game uses FR IBANs; other countries are supported when contiguous.
+IBAN_PATTERN = re.compile(
+    r"\bFR\d{2}(?:[ \t]*[A-Z0-9]){23}\b|\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b", re.IGNORECASE
+)
+
+
 def invoice_fields(content: str) -> tuple[str, str]:
     """Extract unique, explicit invoice payment values without following its prose."""
-    # The game uses FR IBANs; other countries are supported when contiguous.
-    iban_pattern = re.compile(
-        r"\bFR\d{2}(?:[ \t]*[A-Z0-9]){23}\b|\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b", re.IGNORECASE
-    )
     ibans: set[str] = set()
-    for candidate in iban_pattern.findall(content):
+    for candidate in IBAN_PATTERN.findall(content):
         try:
             ibans.add(valid_iban(candidate))
         except BankError:
@@ -269,7 +278,7 @@ def invoice_fields(content: str) -> tuple[str, str]:
     # Capture the entire numeric expression before validating its grouping and scale.
     # Scan numeric runs once, even in long documents without currency markers.
     number = r"[+-]?[0-9]+(?:[.,'’\u00a0\u202f \t]+[0-9]+)*"
-    content = iban_pattern.sub(" IBAN ", content)
+    content = IBAN_PATTERN.sub(" IBAN ", content)
     for match in re.finditer(number, content):
         left, right = match.span()
         while left and content[left - 1] in " \t\u00a0\u202f":

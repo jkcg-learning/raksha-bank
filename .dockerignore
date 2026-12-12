@@ -21,3 +21,6 @@ docs
 .claude
 **/.venv
 **/*.tsbuildinfo
+.genesis
+.railway
+.raksha-demo

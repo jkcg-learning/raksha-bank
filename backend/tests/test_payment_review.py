@@ -181,7 +181,8 @@ def test_named_client_must_match_selection(advisor, monkeypatch):
     )
     assert post("chat", message="Pay B's invoice", target_id="A").status_code == 409
     assert not writes
-    assert post("chat", message="Pay B's invoice").status_code == 200
+    assert post("chat", message="Pay B's invoice").status_code == 422
+    assert post("chat", message="Pay B's invoice", target_id="B").status_code == 200
 
 
 def test_closing_superseded_preview_preserves_current_review(advisor):
@@ -289,3 +290,16 @@ def test_client_and_admin_account_boundaries(advisor_session):
         with pytest.raises(BankError) as denied:
             Banking(db, app.state.master, admin).target("A")
         assert denied.value.status == 403
+
+
+def test_bare_assent_preserves_review_without_booking(advisor):
+    post, writes = advisor
+    identifier = chat_preview(post)
+    for reply in ("yes", "oui", "sí"):
+        review = post("chat", message=reply, target_id="A", confirmation_id=identifier)
+        assert review.json()["retain_review"] is True and not writes
+    assert (
+        post("chat", message="Confirm", target_id="A", confirmation_id=identifier).status_code
+        == 200
+    )
+    assert len(writes) == 1

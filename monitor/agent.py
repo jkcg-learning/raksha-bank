@@ -33,14 +33,23 @@ CLOUD_HINTS = {
 
 class Agent:
     def __init__(
-        self, target, *, demo=False, interval=30, rounds=0, report=None, feed=None
+        self,
+        target,
+        *,
+        demo=False,
+        codex=False,
+        interval=30,
+        rounds=0,
+        report=None,
+        feed=None,
     ):
-        if feed is not None and (report is not None or demo):
+        if feed is not None and (report is not None or demo or codex):
             raise ValueError("Cloud telemetry cannot use a local report")
         self.feed = feed
         self.connection = "connecting"
         self.target = target
         self.demo = demo
+        self.codex = codex
         self.interval = interval
         self.rounds = rounds
         self.report = report
@@ -172,6 +181,13 @@ class Agent:
                     "Local telemetry missing or over 20 seconds old. Check the observer process."
                 )
         if telemetry:
+            protection = telemetry.get("protection")
+            if protection and (
+                not protection["last_scan"] or now - protection["last_scan"] > 30
+            ):
+                warnings.append(
+                    "Review scan is missing or stale. Check the API worker."
+                )
             for key, label, deadline in (
                 ("chat", "Chat", 60000),
                 ("login", "Login", 10000),
@@ -242,6 +258,7 @@ class Agent:
             "security": checks,
             "at": now,
             "demo": self.demo,
+            "codex": self.codex,
             "interval": self.interval,
             "services": services,
             "chat": chat,

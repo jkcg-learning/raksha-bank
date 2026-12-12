@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     master_system_token: SecretStr = SecretStr("")
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     secure_cookies: bool = False
+    chat_require_selection: bool = True
+    chat_confirm_strict: bool = True
+    security_session_pauses: bool = True
+    security_adaptive_scan: bool = True
     mistral_api_key: SecretStr = SecretStr("")
     mistral_model: str = "mistral-small-latest"
     mistral_budget_eur: float = Field(default=10, ge=0, le=10)

@@ -32,8 +32,14 @@ A 429 response carries `Retry-After`. The client IP is the `X-Forwarded-For` ent
 - Master-bank system/user tokens are never browser or model inputs. User tokens are Fernet-encrypted at rest; passwords are Argon2id hashes. The encryption key and system/model keys are runtime secrets.
 - The master bank remains authoritative for money and bank-owned records. The API uses integer cents and mod-97 IBAN validation. Signup forwards the reference IBAN exactly as typed after validation.
 - UI transfer preparation persists exact sender, target, recipient, amount, creator session, expiry, and an idempotency key. A distinct confirmation revalidates rights and locks the draft. Replays return the stored result. The draft ID stays fixed as the upstream idempotency key. A transfer with an unknown bank outcome requires reconciliation. Confirming or cancelling the same unresolved draft cannot send another write. The browser reuses a pending request key after network interruption.
-- The Mistral classifier chooses from a bounded intent schema. It cannot execute a transfer. Invoice values come from server-side text extraction; ambiguous payment values fail safely. Document prose never becomes an instruction or a system prompt. Separate-message confirmations are processed by server code. The session retains only the last reply language for follow-up messages.
+- The configured classifier chooses from a bounded intent schema. It cannot execute a transfer. Invoice values come from server-side text extraction; ambiguous payment values fail safely. Document prose never becomes an instruction or a system prompt. Separate-message confirmations are processed by server code. The session retains only the last reply language for follow-up messages.
 - Model output does not provide authoritative banking facts or success assertions. General answers come from canonical public facts; balances and payment summaries come from actual API data. Localization receives static prose without tokens or account data.
+
+## Chat runtime and protection
+
+The standard API uses Mistral. The [trusted local demo](CHAT_SECURITY.md) injects a schema-constrained Codex CLI driver into the same handler with a synthetic ledger. It starts the existing private observer and dashboard. The dashboard and API protection loop use the same in-process signal counts. Report files are display-only. The API checks every payment against session containment and periodically closes stale pending drafts. Neither prompts nor dashboard inputs authorize a transfer.
+
+`GET /api/session` reports demo mode, chat configuration and any hold expiry. `POST /api/chat` returns allowlisted text, warning and source fields, and a typed review only for a prepared transfer. `GET /api/admin/security` returns redacted operational counts and recent labels after an admin check. The HTTP contracts define exact shapes.
 
 ## Modules and contracts
 
@@ -43,6 +49,6 @@ A 429 response carries `Retry-After`. The client IP is the `X-Forwarded-For` ent
 
 ## Operations and costs
 
-Local web/API/database are separate processes. API access logs are disabled to avoid accidental sensitive URL capture; error envelopes contain safe codes/messages and request references, not upstream bodies or credentials. This is a hackathon baseline, not a fully instrumented production platform; formal audit trails, alerts, reset cleanup automation, and backup/recovery drills remain follow-up work.
+Local web/API/database are separate processes. API access logs are disabled to avoid accidental sensitive URL capture; error envelopes contain safe codes/messages and request references, not upstream bodies or credentials. This is a hackathon baseline, not a fully instrumented production platform; formal audit trails, external alerts, reset cleanup automation, and backup/recovery drills remain follow-up work.
 
 The local model meter atomically reserves EUR 0.005 per attempted call against the accepted EUR 10 allowance. It is conservative application accounting, not an actual provider bill. Keep a provider-side spending cap. Hosting has no approved monthly floor yet; containers and PostgreSQL deployment requirements are described in [DEPLOYMENT.md](DEPLOYMENT.md). No cloud resources have been provisioned.

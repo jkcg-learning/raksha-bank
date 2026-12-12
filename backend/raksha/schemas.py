@@ -104,3 +104,72 @@ class ChatInput(Input):
     message: str = Field(min_length=1, max_length=4000)
     target_id: str | None = Field(default=None, max_length=100)
     confirmation_id: str | None = Field(default=None, max_length=64)
+
+
+class PublicIdentity(BaseModel):
+    """Expose the current bank identity and role without any credential fields."""
+
+    id: str
+    username: str
+    display_name: str
+    role: Literal["client", "advisor", "admin"]
+
+
+class SessionInfo(BaseModel):
+    """Identify whether this server is using a disposable demo ledger."""
+
+    user: PublicIdentity | None
+    csrf_token: str
+    chat_available: bool
+    demo: bool
+    payment_hold_until: float | None
+
+
+class InvoiceSource(BaseModel):
+    """Tie an invoice review to the document selected by the server."""
+
+    document_id: str
+    label: str
+    created_at: str
+
+
+class ChatReview(BaseModel):
+    """Present the exact session-bound payment and its expiration to the customer."""
+
+    confirmation_id: str
+    from_account_id: str
+    to_iban: str
+    amount_minor: int
+    expires_at: float
+    client: PublicIdentity
+    instructions: str
+    document: InvoiceSource | None = None
+
+
+class ChatReply(BaseModel):
+    """Expose only bank-selected text, display hints and a validated review."""
+
+    message: str
+    warning: bool = False
+    source: Literal["invoice", "message"] | None = None
+    balance_minor: int | None = None
+    confirmation: ChatReview | None = None
+    refresh: bool | None = None
+    retain_review: bool | None = None
+
+
+class SecurityEvent(BaseModel):
+    """Show a fixed category label and UTC timestamp only."""
+
+    event: str
+    at: float
+
+
+class SecuritySummary(BaseModel):
+    """Describe aggregate security observations since this API process started."""
+
+    last_scan: float | None
+    events: int
+    holds: int
+    closed_reviews: int
+    recent: list[SecurityEvent]
