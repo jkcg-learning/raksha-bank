@@ -93,4 +93,32 @@ cd frontend
 ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Visit [the local app](http://127.0.0.1:5173/). Vite proxies `/healthz` and `/api` to FastAPI. Expect a healthy database, a guest session, an unavailable assistant and a sign-in requirement for account data. Stop both processes after checking. The guest check does not exercise signup or real banking.
+Visit [the local app](http://127.0.0.1:5173/). Vite proxies `/healthz` and `/api` to FastAPI. Expect a healthy database, a guest session, basic chat with signup guidance and a sign-in requirement for account data. Stop both processes after checking. The guest check does not exercise signup or real banking.
+
+### Optional OpenRouter chat
+
+Direct Mistral remains the default. After approval, set `LLM_PROVIDER=openrouter`
+with `OPENROUTER_MODEL=mistralai/mistral-small-2603` and
+`OPENROUTER_ENDPOINT=https://openrouter.ai/api/v1/chat/completions`.
+Routing is restricted to Mistral. Create a dedicated, spend-limited key and
+store it as `OPENROUTER_API_KEY` in the API service's secret manager.
+For local use only, edit the ignored root `.env` privately with permissions
+`chmod 600 .env`. Never paste a key into commands, logs, tickets or chat.
+Keep `.env.example` blank for all keys. Recreate the API container after
+changing its environment, or restart
+the API. Never put keys in frontend settings. Switch back with
+`LLM_PROVIDER=mistral`. There is no automatic failover.
+
+Use the full chat completions URL and model identifier in the selected
+provider's `*_ENDPOINT` and `*_MODEL` fields in [.env.example](../.env.example).
+Only HTTPS paths on the matching provider host are accepted. OpenRouter
+requires a route supporting JSON output, zero data retention and denied
+data collection. Disable prompt logging and optional sharing in account
+settings too. If no eligible route exists, chat will be unavailable.
+Verify route availability under these privacy settings and check pricing before
+authorizing a live test. Session availability only indicates a configured key.
+
+Both providers use the same persistent meter, `MISTRAL_BUDGET_EUR` and
+`MISTRAL_CALL_RESERVE_EUR`. Failed calls retain their reservation.
+Set a conservative reservation for the selected model and enforce a spending
+limit on the provider account. Reservations are estimates of actual billing.

@@ -1,6 +1,7 @@
 """Load and validate private runtime configuration."""
 
 from functools import lru_cache
+from typing import Literal
 
 from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr
@@ -21,6 +22,18 @@ class Settings(BaseSettings):
     chat_confirm_strict: bool = True
     security_session_pauses: bool = True
     security_adaptive_scan: bool = True
+    llm_provider: Literal["mistral", "openrouter"] = "mistral"
+    # Restrict each credential to its own HTTPS origin, even after a provider switch.
+    openrouter_api_key: SecretStr = SecretStr("")
+    openrouter_endpoint: str = Field(
+        default="https://openrouter.ai/api/v1/chat/completions",
+        pattern=r"^https://openrouter[.]ai/[a-zA-Z0-9_./-]+$",
+    )
+    openrouter_model: str = Field(default="mistralai/mistral-small-2603", pattern=r"^\S+$")
+    mistral_endpoint: str = Field(
+        default="https://api.mistral.ai/v1/chat/completions",
+        pattern=r"^https://api[.]mistral[.]ai/[a-zA-Z0-9_./-]+$",
+    )
     mistral_api_key: SecretStr = SecretStr("")
     mistral_model: str = "mistral-small-latest"
     mistral_budget_eur: float = Field(default=10, ge=0, le=10)
@@ -40,6 +53,13 @@ class Settings(BaseSettings):
     def origins(self) -> set[str]:
         """Return the explicitly allowed website origins."""
         return {value.strip().rstrip("/") for value in self.allowed_origins.split(",")}
+
+    @property
+    def model_key(self) -> SecretStr:
+        """Use only the explicitly selected provider's credential."""
+        return (
+            self.openrouter_api_key if self.llm_provider == "openrouter" else self.mistral_api_key
+        )
 
 
 @lru_cache

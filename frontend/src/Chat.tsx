@@ -13,7 +13,7 @@ type ChatProps = {
   user: User | null;
   target?: string;
   demo: boolean;
-  available: boolean;
+  modelConfigured: boolean;
   open: boolean;
   onOpen: (open: boolean) => void;
   onRefresh: () => void;
@@ -37,7 +37,7 @@ function Reply({ reply, text }: { reply?: ChatResponse; text: string }) {
 }
 
 /** Show only the current workspace's chat and bind each decision to its displayed review. */
-export default function Chat({ user, target, demo, available, open, onOpen, onRefresh }: ChatProps) {
+export default function Chat({ user, target, demo, modelConfigured, open, onOpen, onRefresh }: ChatProps) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<ChatResponse['confirmation']>();
@@ -95,17 +95,16 @@ export default function Chat({ user, target, demo, available, open, onOpen, onRe
       onKeyDown={event => { if (event.key === 'Escape') onOpen(false); }}>
       <header>
         <span className="assistant-avatar"><Sparkles size={20} /></span>
-        <div><strong>Ask Raksha</strong><small>{demo ? 'Local demo · Simulated funds' : 'Your banking assistant'}</small></div>
+        <div><strong>Ask Raksha</strong><small>{demo ? 'Local demo · Simulated funds' : modelConfigured ? 'Your banking assistant' : 'Basic banking help'}</small></div>
         <button className="icon-button" onClick={() => onOpen(false)} aria-label="Close chatbot"><X size={20} /></button>
       </header>
       <div className="chat-messages" role="log" aria-live="polite">
         <div className="chat-bubble assistant">
-          {!available ? 'AI chat is unavailable. You can still check session security or use the banking pages.'
-            : canBank ? 'I can check an invoice without preparing a payment, show your balance or help you pay a supplier.'
+          {canBank ? 'I can check an invoice without preparing a payment, show your balance or help you pay a supplier.'
             : 'Ask about our services or describe a suspicious request. Leave out personal information and login codes.'}
         </div>
         {!messages.length && <div className="chat-prompts">
-          {available && prompts.map(text => <button key={text} onClick={() => send(text)}>{text} <ArrowUpRight size={16} /></button>)}
+          {prompts.map(text => <button key={text} onClick={() => send(text)}>{text} <ArrowUpRight size={16} /></button>)}
           {user?.role === 'admin' && <button onClick={() => send('Review security activity')}>Review security activity <ArrowUpRight size={16} /></button>}
           <button onClick={() => send('Check my session security')}>Check my session security <ArrowUpRight size={16} /></button>
         </div>}
@@ -124,8 +123,8 @@ export default function Chat({ user, target, demo, available, open, onOpen, onRe
       <form className="chat-compose" onSubmit={e => { e.preventDefault(); send(message); }}>
         <input ref={field} aria-label="Message Raksha" value={message} onChange={e => setMessage(e.target.value)}
           placeholder={pending ? 'Confirm or cancel this payment' : 'Ask a banking question…'} maxLength={4000}
-          autoComplete="off" disabled={busy || !available} />
-        <button aria-label="Send message" disabled={busy || !message.trim() || !available}><ArrowUp size={17} /></button>
+          autoComplete="off" disabled={busy} />
+        <button aria-label="Send message" disabled={busy || !message.trim()}><ArrowUp size={17} /></button>
       </form>
       <p className="chat-footer">{pending ? 'Check the IBAN separately. A new request closes this review.' : 'Never share a password or verification code.'}</p>
     </aside>}

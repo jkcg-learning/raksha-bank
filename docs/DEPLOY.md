@@ -23,7 +23,7 @@ Requires Docker with Compose v2.
 ```sh
 cp .env.example .env
 # Fill POSTGRES_PASSWORD and TOKEN_ENCRYPTION_KEY using the commands in .env.example.
-# Add MASTER_SYSTEM_TOKEN and MISTRAL_API_KEY for sign-up and the chatbot.
+# Add MASTER_SYSTEM_TOKEN and the selected provider key (see LOCAL.md) for sign-up and the chatbot.
 docker compose up --build -d
 docker compose --profile setup run --rm bootstrap   # import original users from private/bootstrap.json
 ```
@@ -40,7 +40,7 @@ curl -fsS http://localhost:8080/api/session      # returns csrf_token and chat_a
 docker compose logs --tail 50 api
 ```
 
-`chat_available: false` means `MISTRAL_API_KEY` is missing, so organizer check 2 (visitor chatbot) will fail. Then walk through the sixteen organizer checks in a browser with a dedicated sign-up user. Never test transfers with original users during a half.
+Verify that `chat_available` is true and guest signup guidance works. When `model_configured` is false, [basic banking help](CHAT_SECURITY.md#banking-help-without-a-model-key) handles common questions. Then walk through the sixteen organizer checks in a browser with a dedicated sign-up user. Never test transfers with original users during a half.
 
 ## Go public
 

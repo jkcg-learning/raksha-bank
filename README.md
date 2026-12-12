@@ -19,7 +19,7 @@ The infrastructure is defined in [.railway/railway.ts](.railway/railway.ts): a p
 
 ## Try the chatbot and dashboard
 
-Run `make codex` on a trusted workstation with the project dependencies and a ChatGPT-signed-in Codex CLI 0.177.3. The [local demo](docs/CHAT_SECURITY.md) runs the actual banking UI, a synthetic ledger and a private operations dashboard. It uses ChatGPT plan usage and never contacts the organizer bank. The normal application still uses Mistral.
+Run `make codex` on a trusted workstation with the project dependencies and a ChatGPT-signed-in Codex CLI 0.177.3. The [local demo](docs/CHAT_SECURITY.md) runs the actual banking UI, a synthetic ledger and a private operations dashboard. It uses ChatGPT plan usage and never contacts the organizer bank. The normal application supports Mistral. [Basic banking help](docs/CHAT_SECURITY.md#banking-help-without-a-model-key) works without a model key.
 
 ## Run locally
 

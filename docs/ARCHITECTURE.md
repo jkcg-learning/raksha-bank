@@ -1,6 +1,6 @@
 # Architecture
 
-Owner-approved: React/TypeScript/Tailwind web app, FastAPI/Python API, PostgreSQL, Mistral API, one repository with separate frontend/API deployables. MIT attribution is Raksha Bank team. Hosting remains unselected; this is local development only.
+Owner-approved: React/TypeScript/Tailwind web app, FastAPI/Python API, PostgreSQL, Mistral API, one repository with separate frontend/API deployables. MIT attribution is Raksha Bank team. The production stack runs on Railway.
 
 ```mermaid
 flowchart LR
@@ -37,7 +37,7 @@ A 429 response carries `Retry-After`. The client IP is the `X-Forwarded-For` ent
 
 ## Chat runtime and protection
 
-The standard API uses Mistral. The [trusted local demo](CHAT_SECURITY.md) injects a schema-constrained Codex CLI driver into the same handler with a synthetic ledger. It starts the existing private observer and dashboard. The dashboard and API protection loop use the same in-process signal counts. Report files are display-only. The API checks every payment against session containment and periodically closes stale pending drafts. Neither prompts nor dashboard inputs authorize a transfer.
+The standard API supports Mistral and [basic banking help](CHAT_SECURITY.md#banking-help-without-a-model-key). The session reports overall chat availability separately from whether a model is configured. The basic route uses the same validated intent schema, server-controlled account access and review lifecycle. The [trusted local demo](CHAT_SECURITY.md) injects a schema-constrained Codex CLI driver into the same handler with a synthetic ledger. It starts the existing private observer and dashboard. The dashboard and API protection loop use the same in-process signal counts. Report files are display-only. The API checks every payment against session containment and periodically closes stale pending drafts. Neither prompts nor dashboard inputs authorize a transfer.
 
 `GET /api/session` reports demo mode, chat configuration and any hold expiry. `POST /api/chat` returns allowlisted text, warning and source fields, and a typed review only for a prepared transfer. `GET /api/admin/security` returns redacted operational counts and recent labels after an admin check. The HTTP contracts define exact shapes.
 

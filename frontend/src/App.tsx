@@ -68,7 +68,7 @@ export default function App() {
   const loadSession = () => session().then(setInfo).catch(e => setError(e.message));
   useEffect(() => { loadSession(); }, []);
   const user = info?.user ?? null;
-  const chatProps = { open: chatOpen, onOpen: setChatOpen, demo: info?.demo ?? false, available: info?.chat_available ?? false };
+  const chatProps = { open: chatOpen, onOpen: setChatOpen, demo: info?.demo ?? false, modelConfigured: info?.model_configured ?? false };
   const demoNotice = info?.demo && <div className="demo-notice">Local demo · Simulated funds · Use fictional data only</div>;
   useEffect(() => {
     setChatOpen(false); setView(null); setTarget(undefined); setClients([]); setTab('overview');

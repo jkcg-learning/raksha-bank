@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from . import signals
+from . import basic_chat, signals
 from .chat_policy import (
     PUBLIC_ANSWERS,
     SAFETY_TOPICS,
@@ -77,9 +77,9 @@ def response_schema() -> dict[str, Any]:
 
 @signals.timed("model")
 def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
-    """Make one bounded Mistral call after atomically reserving local budget."""
+    """Make one bounded model call after atomically reserving local budget."""
     config = settings()
-    key = config.mistral_api_key.get_secret_value()
+    key = config.model_key.get_secret_value()
     if not key:
         raise BankError(
             503,
@@ -100,17 +100,28 @@ def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
             "chat_budget",
             "The assistant's configured usage allowance is exhausted. Banking pages remain available.",
         )
+    router = config.llm_provider == "openrouter"
+    payload: dict[str, Any] = {
+        "model": config.openrouter_model if router else config.mistral_model,
+        "messages": messages,
+        "temperature": 0,
+        "max_tokens": 650,
+        "response_format": {"type": "json_object"},
+    }
+    if router:
+        payload["provider"] = {
+            "only": ["mistral"],
+            "data_collection": "deny",
+            "zdr": True,
+            "require_parameters": True,
+            "allow_fallbacks": False,
+        }
     try:
         response = httpx.post(
-            "https://api.mistral.ai/v1/chat/completions",
+            config.openrouter_endpoint if router else config.mistral_endpoint,
             headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": config.mistral_model,
-                "messages": messages,
-                "temperature": 0,
-                "max_tokens": 650,
-                "response_format": {"type": "json_object"},
-            },
+            json=payload,
+            follow_redirects=False,
             timeout=17,
         )
         response.raise_for_status()
@@ -118,9 +129,12 @@ def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
         if not isinstance(result, dict):
             raise ValueError("Expected a JSON object")
         return result
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
-        if not isinstance(error, httpx.HTTPError):
-            signals.flag("model")
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        signals.flag("model")
+        raise BankError(
+            503, "chat_format", "Raksha could not interpret that request. Please try again."
+        ) from error
+    except httpx.HTTPError as error:
         raise BankError(
             503,
             "chat_unavailable",
@@ -233,8 +247,11 @@ def answer(
         "取消",
     }
     language = browser.messages[-1].get("language", "English") if browser.messages else "English"
+    basic = False
 
     def say(text: str) -> str:
+        if basic:
+            return basic_chat.local_text(text, language)
         return localize(db, text, language, driver)
 
     banking = Banking(db, master, actor) if actor else None
@@ -282,19 +299,42 @@ def answer(
         signals.safe_message(message)
         signals.flag("contained")
         return {"message": reason, "warning": True}
-    intent = classify(db, message, actor.role if actor else "visitor", driver)
+    quick = basic_chat.quick_answer(message) if driver is None else None
+    if quick:
+        basic = True
+        intent = Intent.model_validate(quick)
+    else:
+        try:
+            intent = classify(db, message, actor.role if actor else "visitor", driver)
+        except BankError as error:
+            if driver is not None or error.code not in {
+                "chat_unconfigured",
+                "chat_budget",
+                "chat_unavailable",
+            }:
+                raise
+            # A failed remote call must never be reinterpreted as a payment.
+            basic = True
+            intent = Intent.model_validate(
+                basic_chat.offline_intent(message, payments=error.code != "chat_unavailable")
+            )
+            if (
+                error.code == "chat_unavailable"
+                and intent.action == "general"
+                and intent.topic == "other"
+            ):
+                raise
     language = intent.language
     if intent.action == "general" or intent.topic in SAFETY_TOPICS:
+        copy = PUBLIC_ANSWERS[intent.topic]
+        if basic and intent.topic == "other" and actor and actor.role in {"client", "advisor"}:
+            copy = basic_chat.CLIENT_HELP
         result = {
-            "message": say(PUBLIC_ANSWERS[intent.topic]),
+            "message": say(copy),
             "warning": intent.topic in SAFETY_TOPICS,
         }
     elif not actor or not banking:
-        result = {
-            "message": say(
-                "Please log in to access an account. You can open an account using Sign up."
-            )
-        }
+        result = {"message": say(basic_chat.LOGIN)}
     else:
         if actor.role == "advisor" and not selected_target and settings().chat_require_selection:
             raise BankError(
@@ -311,9 +351,7 @@ def answer(
         if intent.action == "balance":
             account = banking.account(target)
             result = {
-                "message": say("Your available balance")
-                + "\n"
-                + format_euros(account["balance_minor"]),
+                "message": say(basic_chat.BALANCE) + "\n" + format_euros(account["balance_minor"]),
                 "balance_minor": account["balance_minor"],
             }
         else:
@@ -358,7 +396,7 @@ def answer(
                 summary = say(
                     "\n\n".join(
                         [
-                            "Invoice check only. No payment was prepared. Verify the supplier independently before paying.",
+                            basic_chat.INSPECTION,
                             *warnings,
                         ]
                     )
@@ -381,7 +419,7 @@ def answer(
                 "\n\n".join(
                     [
                         *warnings,
-                        "No money has moved. Check the details, then reply Confirm or Cancel.",
+                        basic_chat.REVIEW,
                     ]
                 )
             )
