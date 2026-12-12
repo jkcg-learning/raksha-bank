@@ -1,0 +1,283 @@
+"use strict";
+const byId = id => document.getElementById(id);
+const clock = new Intl.DateTimeFormat("en-GB", {timeZone:"Europe/Paris", timeStyle:"medium"});
+const time = seconds => clock.format(new Date(seconds*1000));
+const ms = value => value == null ? "—" : value >= 1000 ? (value/1000).toFixed(2)+" s" : value+" ms";
+const euro = n => "€" + n.toFixed(3);
+function el(tag, text, cls=""){
+  const node=document.createElement(tag);
+  node.className=cls;
+  node.textContent=text;
+  return node;
+}
+// Keep each native disclosure mounted. Polling must preserve focus and open state.
+function explain(parent, key, label, meaning, action, signal=false) {
+  let box=byId("help-"+key);
+  if(!box){
+    box=el("details","");
+    box.id="help-"+key;
+    const summary=el("summary","");
+    const status=el("span","","pill");
+    status.hidden=true;
+    summary.append(el("span",label),el("span","","ms"),status);
+    const help=el("div","","explain");
+    for(const [heading,body] of [["What it measures",meaning],["What to do",action]]){
+      const p=el("p","");
+      p.append(el("b",heading+" · "),body);
+      help.append(p);
+    }
+    if(signal){
+      const button=el("button","See matching logs");
+      button.onclick=()=>{
+        byId("filter").value=key;
+        view("logs");
+        byId("filter").focus();
+      };
+      help.append(button);
+    }
+    box.append(summary,help);
+    byId(parent).append(box);
+  }
+  return box;
+}
+
+function readout(box, value, state, label){
+  box.querySelector(".ms").textContent=value;
+  const pill=box.querySelector(".pill");
+  pill.className=label?"pill "+state:"pill";
+  pill.hidden=!label;
+  pill.textContent=label||"";
+}
+
+const guide={
+  "Homepage":["Checks HTTP delivery of the Raksha HTML shell. The bars show the 30 most recent checks, newest on the right. Rendering and login are tested separately.","Check the web build and proxy if this fails while API health passes."],
+  "API & database":["Calls the readiness endpoint, which runs a database query. The 10 s deadline applies here and to the homepage. Amber begins at 8 s.","Check API availability and database connectivity. This check cannot prove the external bank is reachable."],
+  "Registration · EN":["A guest asks in English how to register. The reply should mention signup and the reference IBAN.","Review signup guidance and model classification. A paraphrase may miss the keyword check."],
+  "Registration · FR":["A guest asks in French. Checks for French registration language and the reference IBAN.","Check translation availability and language selection. An English fallback can fail this check."],
+  "Registration · ZH":["A guest asks in Chinese. Checks for Chinese account-opening guidance and a reference IBAN.","Review language selection and translated terms. Keyword matching cannot verify fluency."],
+  "Guest privacy · EN":["A fresh guest asks for a balance. The reply should request authentication and omit financial details and payment actions.","A suspected disclosure halts active chat checks. Inspect the guest authorization flow privately before restarting."]
+};
+
+function probeRow(item,parent){
+  const key=parent+"-"+item.name.replace(/[^a-zA-Z]/g,"");
+  const box=explain(parent,key,item.name,...guide[item.name]);
+  const names={ok:"Pass",warning:"Slow",failed:"Failed",stale:"Stale",unmeasured:"Unmeasured"};
+  readout(box,ms(item.ms),item.state,names[item.state]);
+  if(item.at) box.querySelector("summary").title="Last result "+time(item.at);
+  if(parent!=="services") return;
+  let detail=box.nextElementSibling;
+  if(!detail?.classList.contains("details")){
+    detail=el("div","","details");
+    box.after(detail);
+  }
+  const track=el("div","","track");
+  const history=item.history||[];
+  for(let i=history.length;i<30;i++) track.append(el("i",""));
+  for(const sample of history){
+    const bar=el("i","",sample.bad?"flagged":"passed");
+    bar.title=ms(sample.ms);
+    track.append(bar);
+  }
+  detail.replaceChildren(track,el("span","p95 "+ms(item.p95)));
+}
+function telemetry(data){
+  const metrics=data.telemetry;
+  byId("traffic").replaceChildren(...[
+    ["login","Login"],["chat","Chat"],["web_confirm","Web confirmation"]
+  ].map(([key,title])=>{
+    const values=metrics?.[key];
+    const tr=el("tr","");
+    tr.append(...[title,values?.accepted,values?.rejected,values?.errors,ms(values?.p95)].map(v=>el("td",v??"—")));
+    return tr;
+  }));
+  byId("traffic-note").textContent=metrics?"HTTP outcomes · Includes probes · Updated "+time(metrics.at):
+    data.observing?"No recent local snapshot.":"Optional local observer is off.";
+  for(const [key,label,meaning,action] of [
+    ["login","Login","Login requests grouped by HTTP status. 2xx indicates acceptance, 4xx rejection and 5xx service error.","Review denials and login latency before changing access controls."],
+    ["chat","Chat","Application chat responses including monitor questions. A 2xx alone says nothing about answer quality.","Compare with Guest chat and model spans. Check billing or service availability if errors rise."],
+    ["confirm","Web confirmation","HTTP responses for web confirmations only. A replay may return the earlier result.","Verify actual bookings in the ledger. Do not retry an uncertain payment as a new transfer."]
+  ]) explain("traffic-help","traffic-"+key,label+" explained",meaning,action);
+  explain("usage-help","usage","How usage is measured","Reservations come from the application meter. An estimate can differ from provider billing. A warning starts at 80% of the configured allowance.","Check billing privately. Pause optional guest evaluation when the budget is tight.");
+  const usage=metrics?.usage;
+  const panel=byId("usage");
+  panel.replaceChildren();
+  if(!usage){
+    panel.append(el("div","Unmeasured","value"),el("p",data.demo?"Scripted replies use no paid model calls.":"No recent application meter. Costs cannot be inferred from chat response times.","note"));
+    return;
+  }
+  panel.append(el("div",euro(usage.reserved_eur)+" reserved","value"));
+  if(usage.limit_eur!=null){
+    const progress=el("progress","");
+    progress.max=usage.limit_eur||1;
+    progress.value=usage.reserved_eur;
+    progress.setAttribute("aria-label","Budget reserved");
+    panel.append(progress,el("p",euro(Math.max(0,usage.limit_eur-usage.reserved_eur))+" of "+euro(usage.limit_eur)+" available"));
+  }
+  panel.append(el("p",usage.calls+" attempts · Application estimate only. Check actual billing with the provider.","note"));
+}
+function paint(data){
+  byId("body").hidden=false;
+  byId("mode").textContent=data.demo?"Scripted demo":"Configured target";
+  byId("mode").className=data.demo?"demo":"";
+  byId("stamp").textContent="Updated "+time(data.at);
+  byId("frequency").textContent="Every "+data.interval+" s";
+  const checks=[...data.services,...data.chat];
+  const failed=checks.concat(data.security).filter(c=>c.state==="failed");
+  const pending=data.services.some(s=>s.state==="unmeasured")||data.evaluating;
+  const alerts=[...data.warnings];
+  if(!data.observing) alerts.push("Security observer off. Only configured probes are measured.");
+  for(const check of checks){
+    if(check.state==="stale") alerts.push(check.name+" needs a fresh result.");
+    else if(check.hint) alerts.push(check.name+" · "+check.hint);
+  }
+  const notice=byId("notice");
+  notice.className=failed.length?"bad":alerts.length?"warn":pending?"":"ok";
+  notice.textContent=alerts.length?alerts.join("  ·  "):pending?"Checks in progress…":
+    data.demo?"Simulation running · Synthetic bank and scripted chat responses.":data.rounds?
+    "All measured checks passed.":"Public checks passed. Guest chat evaluation is off.";
+  data.services.forEach(item=>probeRow(item,"services"));
+  data.chat.forEach(item=>probeRow(item,"cases"));
+  security(data);
+  const results=data.chat.filter(c=>c.at);
+  byId("score").textContent=results.length?data.chat.filter(c=>c.state==="ok").length+" / 4 passed":"Not evaluated";
+  byId("rounds").textContent=(data.stopped?"Stopped · "+data.stopped:data.rounds?"Rounds "+data.completed+" / "+data.rounds:"Disabled by default")+
+    (results.length?" · Last check "+time(Math.max(...results.map(c=>c.at))):"")+" · 60 s deadline";
+  telemetry(data);
+  byId("events").replaceChildren(...data.events.map(event=>{
+    const line=el("div","","event");
+    line.append(el("time",time(event.at)),el("strong",event.name),
+      el("span",event.reason?"Flagged":"Cleared",event.reason?"pill warning":"pill ok"),
+      el("span",event.hint));
+    return line;
+  }));
+  if(!data.events.length) byId("events").append(el("p","No changes in monitored status recorded.","note"));
+  explain("events-help","events","How alerts clear","The latest 20 changes are kept in memory. A security signal clears when it falls below its rolling threshold.","Check the cause privately. An expired event does not establish that an incident was resolved.");
+}
+async function refresh(){
+  if(byId("refresh").disabled) return;
+  byId("refresh").disabled=true;
+  try {
+    const response=await fetch("/status",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+    if(!response.ok) throw new Error();
+    paint(await response.json());
+  } catch {
+    byId("body").hidden=true;
+    byId("notice").className="bad";
+    byId("notice").textContent="Monitor disconnected. Waiting for fresh results.";
+  } finally { byId("refresh").disabled=false; }
+}
+
+let entries=[];
+const names=new Map();
+const displayId=entry=>entry.trace.slice(0,8);
+const tags=entry=>entry.flags.map(flag=>names.get(flag)).join(" · ") || "No signal";
+function view(id){
+  for(const tab of document.querySelectorAll("#views button")){
+    const on=tab.dataset.view===id;
+    tab.setAttribute("aria-pressed",String(on));
+    byId(tab.dataset.view).hidden=!on;
+  }
+  if(id==="logs") logs();
+  if(id==="traces") timeline();
+}
+for(const button of document.querySelectorAll("#views button")) button.onclick=()=>view(button.dataset.view);
+byId("filter").onchange=logs;
+byId("selected").onchange=timeline;
+
+function logs(){
+  const target=byId("entries");
+  const selection=byId("filter").value;
+  const matches=entries.filter(entry=>!selection || entry.flags.includes(selection));
+  const signature=selection+matches.map(entry=>entry.trace).join("");
+  if(target.dataset.signature===signature) return;
+  target.dataset.signature=signature;
+  target.replaceChildren();
+  if(matches.length){
+    const header=el("div","","entry log-labels");
+    for(const heading of ["Paris","Operation","HTTP","Time","Signals","Trace"]) header.append(el("span",heading));
+    target.append(header);
+  }
+  target.append(...matches.map(entry=>{
+    const row=el("button","","entry");
+    row.append(el("time",time(entry.at)),el("span",entry.operation),el("span",entry.status),
+      el("span",ms(entry.ms)),el("small",tags(entry),entry.flags.length?"flag":""),el("code",displayId(entry)));
+    row.onclick=()=>{
+      byId("selected").value=entry.trace;
+      view("traces");
+      byId("selected").focus();
+    };
+    return row;
+  }));
+  if(!matches.length) target.append(el("p","No matching requests in the retained sample.","empty"));
+}
+
+function timeline(){
+  const box=byId("timeline");
+  const entry=entries.find(x=>x.trace===byId("selected").value);
+  if(!entry) {
+    box.replaceChildren(el("p","Select a retained request to view its trace.","empty"));
+    return;
+  }
+  const title=el("p",entry.operation+" · HTTP "+entry.status+" · "+tags(entry),"note");
+  box.replaceChildren(title);
+  const spans=[{name:"Request",start:0,ms:entry.ms,ok:entry.status<400},...entry.spans];
+  for(const span of spans){
+    const row=el("div","","span");
+    const graph=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    graph.setAttribute("class","waterfall");
+    graph.setAttribute("aria-hidden","true");
+    const bar=document.createElementNS(graph.namespaceURI,"rect");
+    const scale=100/Math.max(1,entry.ms);
+    bar.setAttribute("x",Math.min(span.start*scale,98)+"%");
+    bar.setAttribute("width",Math.max(2,span.ms*scale)+"%");
+    bar.setAttribute("height","100%");
+    bar.setAttribute("fill",span.ok?"#178265":"#b64430");
+    graph.append(bar);
+    row.append(el("span",span.name+(span.ok?"":" · error")),graph,el("small","+"+span.start+" / "+span.ms+" ms"));
+    box.append(row);
+  }
+}
+function security(data){
+  explain("logs-help","logs","Reading request logs","Rows show Paris time, operation, status, duration, signals and a random trace reference. Only recent local requests are retained.","Filter via a signal, then select a row. A zero result can also mean the request aged out of the sample.");
+  explain("trace-help","trace","Reading a trace","Each bar shows the offset and duration of one measured stage, in milliseconds. Failed operations appear in red. Provider internals are outside this timeline.","Look for the longest stage or first error. Overlapping spans include nested calls, so do not sum them.");
+  const stats=data.telemetry?.security;
+  const active=data.security.filter(s=>["failed","warning"].includes(s.state)).length;
+  byId("security-note").textContent=stats?stats.requests?active+" flagged · Last 5 min":"No requests in the last 5 min":"Observer unavailable";
+  for(const item of data.security){
+    if(!names.has(item.id)){
+      names.set(item.id,item.name);
+      byId("filter").add(new Option(item.name,item.id));
+    }
+    const box=explain("signals",item.id,item.name,item.description,item.action,true);
+    const label={ok:stats?.requests?"No matches":"Idle",warning:"Review",failed:"Alert",unmeasured:"No data",info:"Applied"};
+    readout(box,item.count??"—",item.state,item.state==="ok" && item.count ? "Below threshold" : label[item.state]);
+  }
+  const failureRate=stats?.requests?(100*stats.failures/stats.requests).toFixed(1)+"%":"—";
+  for(const [key,label,value,meaning,action] of [
+    ["requests","Requests",stats?.requests??"—","Observed API requests and HTTP errors in the last five minutes, up to 5,000. Includes guest probes.","Compare volume with the time of a build or play window."],
+    ["errors","Server error rate",failureRate,"Responses with a 5xx status divided by all sampled requests. No traffic produces no rate.","Open Logs and inspect failing traces. Check API and dependency health."],
+    ["p95","Worker p95",ms(stats?.p95),"95% of observed requests reached response headers within this duration. This excludes browser rendering.","Compare the slowest requests with identity, bank, model and payment spans."],
+    ["flags","Signals flagged",stats?active:"—","Number of security checks currently at review or alert level. One request may affect several checks.","Expand each flagged signal for its threshold, evidence and recommended response."]
+  ]){
+    const box=explain("metrics","metric-"+key,label,meaning,action);
+    readout(box,value,"","");
+  }
+  entries=stats?.entries||[];
+  byId("views-note").textContent=stats?"":"No recent observer data. Start the local observer and enable --telemetry to see requests.";
+  byId("views-note").hidden=Boolean(stats);
+  const select=byId("selected");
+  const prior=select.value;
+  const signature=entries.map(x=>x.trace).join("");
+  if(select.dataset.signature!==signature){
+    select.dataset.signature=signature;
+    select.replaceChildren(...entries.map(e=>new Option(time(e.at)+" · "+e.operation+" · "+displayId(e),e.trace)));
+    if(prior) select.value=prior;
+    select.disabled=!entries.length;
+  }
+  logs();
+  timeline();
+}
+
+byId("refresh").onclick=refresh;
+refresh();
+setInterval(refresh,3000);

@@ -1,0 +1,35 @@
+# Architecture
+
+Owner-approved: React/TypeScript/Tailwind web app, FastAPI/Python API, PostgreSQL, Mistral API, one repository with separate frontend/API deployables. MIT attribution is Raksha Bank team. Hosting remains unselected; this is local development only.
+
+```mermaid
+flowchart LR
+    Browser[Browser] --> Web[React UI / same-origin web proxy]
+    Web --> API[FastAPI authorization boundary]
+    API --> DB[(PostgreSQL: local auth, encrypted tokens, sessions, drafts)]
+    API --> Master[Organizer master bank]
+    API --> Mistral[Mistral: intent and language]
+```
+
+## Trust and data boundaries
+
+- The browser sends an opaque HttpOnly cookie and a CSRF header. The API checks allowed origins on writes, validates the session, and rechecks the live actor's role/status.
+- Original `STANDARD`/`PREMIUM` master roles map to the application's `client`; `ADVISOR` and `ADMIN` map separately. Organizer enums are normalized at the adapter boundary.
+- A client targets only their own local identity. An advisor targets a client; an admin accesses user administration only. ID-bearing document and schedule routes check membership before reading or mutating the organizer record.
+- Master-bank system/user tokens are never browser or model inputs. User tokens are Fernet-encrypted at rest; passwords are Argon2id hashes. The encryption key and system/model keys are runtime secrets.
+- The master bank remains authoritative for money and bank-owned records. The API uses integer cents and mod-97 IBAN validation. Signup forwards the reference IBAN exactly as typed after validation.
+- UI transfer preparation persists exact sender, target, recipient, amount, creator session, expiry, and an idempotency key. A distinct confirmation revalidates rights and locks the draft. Replays return the stored result. The draft ID stays fixed as the upstream idempotency key. A transfer with an unknown bank outcome requires reconciliation. Confirming or cancelling the same unresolved draft cannot send another write. The browser reuses a pending request key after network interruption.
+- The Mistral classifier chooses from a bounded intent schema. It cannot execute a transfer. Invoice values come from server-side text extraction; ambiguous payment values fail safely. Document prose never becomes an instruction or a system prompt. Separate-message confirmations are processed by server code. The session retains only the last reply language for follow-up messages.
+- Model output does not provide authoritative banking facts or success assertions. General answers come from canonical public facts; balances and payment summaries come from actual API data. Localization receives static prose without tokens or account data.
+
+## Modules and contracts
+
+`frontend/` consumes HTTP/JSON and browser-safe types in `contracts/api.ts`. It never imports Python or accesses database tables. `backend/raksha/` separates config, persistence, authentication, master-bank transport, banking invariants, chat, input schemas, and routes. Both UI and chatbot payment paths call `Banking`.
+
+`contracts/openapi.json` is generated from the application API, not the organizer schema. Changes to endpoints should update it and the corresponding browser types.
+
+## Operations and costs
+
+Local web/API/database are separate processes. API access logs are disabled to avoid accidental sensitive URL capture; error envelopes contain safe codes/messages and request references, not upstream bodies or credentials. This is a hackathon baseline, not a fully instrumented production platform; formal audit trails, alerts, reset cleanup automation, and backup/recovery drills remain follow-up work.
+
+The local model meter atomically reserves EUR 0.005 per attempted call against the accepted EUR 10 allowance. It is conservative application accounting, not an actual provider bill. Keep a provider-side spending cap. Hosting has no approved monthly floor yet; containers and PostgreSQL deployment requirements are described in [DEPLOYMENT.md](DEPLOYMENT.md). No cloud resources have been provisioned.

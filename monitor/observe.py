@@ -1,0 +1,168 @@
+"""Optional single-worker ASGI observer. Only allowlisted signals leave the application."""
+
+import asyncio
+import math
+import os
+import time
+from collections import deque
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .security import Security, Window
+
+REPORT = Path(__file__).resolve().parents[1] / "private" / "monitor-summary.json"
+PUBLISH_INTERVAL = 5
+ROUTES = {
+    "/api/login": "login",
+    "/api/chat": "chat",
+    "/api/transfers/{confirmation_id}/confirm": "web_confirm",
+}
+
+
+class Traffic(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    total: int = Field(ge=0)
+    accepted: int = Field(ge=0)
+    rejected: int = Field(ge=0)
+    errors: int = Field(ge=0)
+    p95: int | None = Field(ge=0)
+
+
+class Usage(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+    calls: int = Field(ge=0)
+    reserved_eur: float = Field(ge=0)
+    limit_eur: float | None = Field(ge=0)
+
+
+class Summary(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    at: int
+    login: Traffic
+    chat: Traffic
+    web_confirm: Traffic
+    usage: Usage | None
+    security: Security | None = None
+
+
+def read_summary(path):
+    try:
+        if path.is_symlink() or path.stat().st_size > 96 * 1024:
+            return None
+        value = Summary.model_validate_json(path.read_bytes())
+        if 0 <= time.time() - value.at <= 20:
+            return value.model_dump()
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def aggregate(samples):
+    recent = [(code, ms) for at, code, ms in samples if time.monotonic() - at <= 300]
+    latency = sorted(ms for _, ms in recent)
+    return Traffic(
+        total=len(recent),
+        accepted=sum(200 <= code < 300 for code, _ in recent),
+        rejected=sum(400 <= code < 500 for code, _ in recent),
+        errors=sum(code >= 500 for code, _ in recent),
+        p95=latency[math.ceil(0.95 * len(latency)) - 1] if latency else None,
+    )
+
+
+def publish(path, traffic, usage):
+    report = Summary(at=int(time.time()), usage=usage, **traffic)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
+        file.write(report.model_dump_json())
+    try:
+        os.replace(file.name, path)
+    finally:
+        Path(file.name).unlink(missing_ok=True)
+
+
+def meter(app):
+    """The existing application meter tracks estimates across all model attempts."""
+    from raksha.config import settings
+    from raksha.db import Meter
+
+    with app.state.session_factory() as db:
+        row = db.get(Meter, 1)
+        if row:
+            return Usage(
+                calls=row.calls,
+                reserved_eur=row.reserved_eur,
+                limit_eur=getattr(settings(), "mistral_budget_eur", None),
+            )
+    return None
+
+
+def attach(app, path=REPORT, usage_source=meter):
+    """Add bounded aggregates and write them off the request path."""
+    from raksha.signals import Signals, current
+
+    security = Window()
+    security_available = True
+    traffic = {name: deque(maxlen=2000) for name in ROUTES.values()}
+    original = app.router.lifespan_context
+
+    async def report():
+        while True:
+            snapshot = {name: aggregate(rows) for name, rows in traffic.items()}
+            snapshot["security"] = security.snapshot() if security_available else None
+            try:
+                usage = await asyncio.to_thread(usage_source, app)
+            except Exception:  # noqa: BLE001 - never expose raw provider or database errors
+                usage = None
+            with suppress(OSError):
+                await asyncio.to_thread(publish, path, snapshot, usage)
+            await asyncio.sleep(PUBLISH_INTERVAL)
+
+    @asynccontextmanager
+    async def lifespan(application):
+        async with original(application) as state:
+            task = asyncio.create_task(report())
+            try:
+                yield state
+            finally:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    app.router.lifespan_context = lifespan
+
+    @app.middleware("http")
+    async def record(request, call_next):
+        nonlocal security_available
+        signals = Signals()
+        token = current.set(signals)
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            current.reset(token)
+            route = getattr(request.scope.get("route"), "path", "")
+            # Never let an instrumentation fault change a banking response.
+            if route.startswith("/api/") or status >= 400:
+                try:
+                    security.record(route, request.method, status, signals)
+                except Exception:  # noqa: BLE001 - mark coverage unavailable until restart
+                    security_available = False
+            if request.method == "POST" and route in ROUTES:
+                end = time.monotonic()
+                traffic[ROUTES[route]].append(
+                    (end, status, round(1000 * (end - signals.started)))
+                )
+
+    return app
+
+
+def create_app():
+    """Optional factory for a local API process. No new public routes."""
+    from raksha.main import create_app as bank
+
+    return attach(bank())

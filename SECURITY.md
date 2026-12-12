@@ -1,6 +1,6 @@
 # Security
 
-Raksha Bank is currently a documentation-only preparation repository, with no deployed bank or chatbot. Application security controls and incident procedures must be implemented and verified when building begins.
+Raksha Bank has a locally runnable bank and chatbot integration; no public deployment exists. See [VERIFICATION.md](docs/VERIFICATION.md) for completed and pending checks. Report issues privately; the master bank intentionally leaves internal authorization to this application.
 
 ## Report a vulnerability privately
 
@@ -17,4 +17,4 @@ If the private reporting form is unavailable, contact the repository owner throu
 - Confirm master-bank mutation and retry semantics before executing transfers or scheduled-operation changes.
 - Rotate or revoke exposed credentials immediately through the provider or organizers; removing a file does not erase Git history.
 
-Refer to the [event-day checklist](docs/EVENT_DAY.md) for missing contracts and the [brief summary](docs/HACKATHON.md) for authorized play boundaries. A public repository does not grant permission to test a live service or attack organizer infrastructure.
+Refer to the [event-day checklist](docs/EVENT_DAY.md) for missing contracts and the [brief summary](docs/HACKATHON.md) for authorized play boundaries. Repository access does not grant permission to test a live service or attack organizer infrastructure.

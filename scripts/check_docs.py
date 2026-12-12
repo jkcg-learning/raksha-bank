@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -22,11 +23,14 @@ def main() -> int:
     """
     errors: list[str] = []
     documents = 0
-    for path in sorted(ROOT.rglob("*")):
+    files = subprocess.check_output(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT
+    ).decode().split("\0")
+    for path in sorted({ROOT / value for value in files if value}):
         relative = path.relative_to(ROOT)
         if any(part.startswith(".") for part in relative.parts if part != ".github"):
             continue
-        if not path.is_file() or path.suffix not in TEXT_SUFFIXES:
+        if path.is_symlink() or not path.is_file() or path.suffix not in TEXT_SUFFIXES:
             continue
         content = path.read_text(encoding="utf-8")
         if content and not content.endswith("\n"):
@@ -43,7 +47,7 @@ def main() -> int:
             if url.scheme or url.netloc or not url.path:
                 continue
             target = (path.parent / unquote(url.path)).resolve()
-            if not target.is_relative_to(ROOT) or not target.exists():
+            if not target.is_relative_to(ROOT) or "private" in target.relative_to(ROOT).parts or not target.exists():
                 errors.append(f"{relative}: invalid local link: {destination}")
     if errors:
         print("\n".join(errors), file=sys.stderr)

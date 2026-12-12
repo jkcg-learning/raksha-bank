@@ -17,6 +17,13 @@ __pycache__/
 node_modules/
 dist/
 coverage/
+*.egg-info/
+*.tsbuildinfo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 
 # Keep private organizer material outside the public tree
 private/
+# Also cover fresh downloads and numbered copies outside private/
+Paris AI Hackathon - Participant Brief*.[pP][dD][fF]

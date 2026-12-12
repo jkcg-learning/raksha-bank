@@ -18,7 +18,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Check documentation and local links
-        run: python3 scripts/check_docs.py
+        run: python3 scripts/check_docs.py && python3 scripts/check_secrets.py
       - name: Check whitespace
         run: git show --check --oneline HEAD
+      - name: Require documentation with behavior changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 scripts/check_docs_updated.py
