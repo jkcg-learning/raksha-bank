@@ -38,8 +38,29 @@ For a shared view of internal activity, complete the [activation handoff](#activ
 | `MONITOR_READ_TOKEN` | — | Required | Required |
 | `MONITOR_EXPECTED_WORKERS` | — | Minimum reporting processes, 1–16, default 1 | — |
 | `MONITOR_CA_FILE` | Optional trusted CA bundle | — | Optional trusted CA bundle |
+| `MONITOR_CERT_PEM` | Alternative to CA file | Server certificate | Alternative to CA file |
+| `MONITOR_KEY_PEM` | — | Private TLS key for inline certificate | — |
 
 Use independent, randomly generated URL-safe tokens, each with at least 32 random bytes (43–128 unpadded characters). Use a dedicated collector and new keys per environment. No URLs may include credentials, paths, query strings or fragments. The collector and bank must have different origins. Clocks must be synchronized.
+
+## Railway rollout
+
+The [Railway configuration](../.railway/railway.ts) targets one collector in the API region. Review a new redacted `railway config plan` for each step. Stop if unrelated resources change. Apply each reviewed plan to the intended project and environment only. The committed `monitorStage()` returns `connected`. Use a temporary deployment copy for earlier steps.
+
+1. For a new installation only, select `provision` to create the empty private service. Configure dedicated variables with `railway variable set NAME --stdin --service SERVICE --skip-deploys`. Never use the bank key. The collector gets the TLS pair as multiline PEM, a write token and a different read token. The API gets only the public certificate and write token. Use a dedicated self-signed certificate with DNS name `collector.railway.internal` and IP address `127.0.0.1` for the forwarded reader. Renew before expiration.
+2. Select `collect` to attach the collector image. Check that it starts on port 8443 without a public domain. The entry point writes PEM values to temporary files with mode 0600. It also supports the file-based configuration below. Use only one configuration source.
+3. Select `connected` to switch the API factory. Verify API readiness and look for a fresh `monitor_snapshot_accepted` in the collector deployment logs. It appears at most once per minute after an authenticated, valid update. It contains no request data. Verify the reader separately.
+4. To roll back the API, select `collect` and verify the preview restores the image start command and removes only the two routing settings. Keep the collector and its secrets in place. Never use `provision` for rollback.
+
+### Team access
+
+Operators with authorized [Railway port forwarding](https://docs.railway.com/cli/ssh) can use the private collector **service instance ID** from the Railway command palette. Keep the following connection open in a separate terminal, substituting that ID. Verify the SSH host identity through a trusted channel.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18443:127.0.0.1:8443 "${COLLECTOR_INSTANCE_ID:?Set the collector instance ID}@ssh.railway.com"
+```
+
+Set `MONITOR_COLLECTOR_URL=https://127.0.0.1:18443`, `MONITOR_CA_FILE` to the verified collector certificate path and `MONITOR_READ_TOKEN` through the operator secret store. Use the cloud viewer command above without `--public-only`. The dashboard stays on the laptop. Never distribute write credentials, the TLS key or bank variables. Closing the forward stops private viewing on that laptop. Collection continues.
 
 ## Activation handoff
 

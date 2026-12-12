@@ -9,8 +9,9 @@
 | `raksha-bank` service | Web: `frontend/Dockerfile` (nginx + React), port 8080, the only public service |
 | `api` service | `backend/Dockerfile`, private only, at `api.railway.internal:8000` (`API_HOST=0.0.0.0`; binding `::` failed Railway health checks) |
 | `Postgres` | Railway PostgreSQL. The API reads `DATABASE_URL` by reference. |
+| `collector` | Private security snapshots on TLS port 8443, one process, no public domain. See the [staged rollout and rollback](../monitor/CLOUD.md#railway-rollout). |
 
-**Every merge to `main` deploys automatically.** Both services build from `main`. Railway switches traffic only after the new deployment passes its health check (`/healthz` for the API, `/` for the web). A red health check leaves the previous deployment serving. Merge only green PRs.
+**Every merge to `main` deploys automatically.** Railway checks `/healthz` for the API and `/` for the web before switching traffic. Verify private ingestion separately after each collector restart. Merge only green PRs.
 
 ### Server-side configuration
 
