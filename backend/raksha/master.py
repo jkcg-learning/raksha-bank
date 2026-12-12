@@ -4,6 +4,7 @@ from typing import Any
 
 import httpx
 
+from . import signals
 from .config import settings
 from .security import BankError
 
@@ -54,6 +55,7 @@ class MasterBank:
             base_url=settings().master_bank_url, timeout=3, follow_redirects=False
         )
 
+    @signals.timed("bank")
     def call(
         self,
         method: str,

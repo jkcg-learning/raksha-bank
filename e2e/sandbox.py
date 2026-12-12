@@ -198,12 +198,12 @@ class Ledger:
 
 
 @contextmanager
-def sandbox():
+def sandbox(*, work_dir=ROOT / "e2e"):
     """Run the built UI and FastAPI together on a fresh random loopback port."""
     if not (DIST / "index.html").is_file():
         raise RuntimeError("Run npm --prefix frontend run build before browser QA")
     ledger = Ledger()
-    with socket.socket() as sock, TemporaryDirectory(dir=ROOT / "e2e") as work:
+    with socket.socket() as sock, TemporaryDirectory(dir=work_dir) as work:
         sock.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{sock.getsockname()[1]}"
         settings.cache_clear()

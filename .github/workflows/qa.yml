@@ -41,3 +41,11 @@ jobs:
           python -m playwright install --with-deps --only-shell chromium
       - name: Exercise guest, client, signup and advisor journeys
         run: PYTHONPATH=backend python e2e/acceptance.py
+      - name: Check operator monitor and scripted chat evaluation
+        env:
+          PYTHONPATH: backend
+        run: |
+          ruff check monitor
+          ruff format --check monitor
+          python -m pytest -q monitor
+          python -m monitor.browser_check

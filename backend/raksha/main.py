@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from . import schemas
+from . import schemas, signals
 from .config import settings
 from .db import Base, BrowserSession, Meter, RateWindow, User, make_session_factory
 from .domain import Banking, clean, public_page, public_user
@@ -58,6 +58,7 @@ def browser_session(request: Request, db: DB) -> BrowserSession:
 Browser = Annotated[BrowserSession, Depends(browser_session)]
 
 
+@signals.timed("identity")
 def authenticated(request: Request, db: DB, browser: Browser) -> User:
     """Require a local identity and revalidate its authoritative role and status."""
     actor = db.get(User, browser.user_id) if browser.user_id else None
@@ -172,6 +173,7 @@ def create_app() -> FastAPI:
             request.method in {"POST", "PATCH", "DELETE", "PUT"}
             and request.headers.get("origin", "") not in config.origins
         ):
+            signals.flag("boundary")
             return JSONResponse(
                 {"error": {"code": "origin", "message": "This request origin is not allowed."}},
                 status_code=403,
@@ -195,6 +197,18 @@ def create_app() -> FastAPI:
     @app.exception_handler(BankError)
     async def safe_error(request: Request, error: BankError) -> JSONResponse:
         """Return a safe failure without upstream bodies or local secrets."""
+        if error.code in {"identity", "inactive", "protected", "forbidden"}:
+            signals.flag("identity")
+        elif error.code in {"document", "scheduled"} and error.status == 404:
+            signals.flag("membership")
+        elif error.code == "csrf":
+            signals.flag("boundary")
+        elif error.code in {"confirmation", "expired"} or (
+            error.code == "account" and error.status == 409
+        ):
+            signals.flag("approval")
+        elif error.code == "chat_format":
+            signals.flag("model")
         return JSONResponse(
             {
                 "error": {"code": error.code, "message": error.message},
@@ -484,6 +498,7 @@ def create_app() -> FastAPI:
         idempotency_key: str | None = Header(default=None),
     ) -> Any:
         """Upload a bounded plain-text document to the master bank."""
+        signals.inspect_text(body.content)
         if len(body.content.encode()) > 2 * 1024 * 1024:
             raise BankError(422, "too_large", "Documents must not exceed 2 MiB.")
         banking = Banking(db, app.state.master, actor)

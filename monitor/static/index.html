@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operations · Raksha Bank</title>
+  <link rel="stylesheet" href="/screen.css">
+  <script defer src="/screen.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg width="32" height="36" viewBox="0 0 32 36" aria-hidden="true">
+    <path d="M16 1 30 6v11q0 11-14 18Q2 28 2 17V6z" fill="#9cf1cc"/>
+    <path d="M6 17h6l3-7 4 14 2-7h5" fill="none" stroke="#103434" stroke-width="2.3" stroke-linejoin="round"/>
+  </svg>Raksha Bank</div>
+  <span class="divider"></span><span class="desk">Operations</span>
+  <span id="mode">Connecting</span>
+</div></header>
+<main class="wrap">
+  <div class="heading">
+    <div><p class="kicker">Security operations</p><h1>Bank overview</h1></div>
+    <div class="sync"><span id="stamp"></span><button id="refresh" title="Reload recorded results without running new probes">Refresh view</button></div>
+  </div>
+  <section id="notice" role="status">Waiting for the local agent…</section>
+  <div id="body" hidden>
+    <section class="security">
+      <div class="section-title"><h2>Security signals</h2>
+        <div class="shortcuts"><small id="security-note"></small><a href="#requests">Metrics, logs &amp; traces ↓</a></div>
+      </div>
+      <div id="signals"></div>
+      <p class="note">Select a row for thresholds and response guidance. A signal alone cannot establish malicious activity.</p>
+    </section>
+    <section class="observability" id="requests">
+      <div class="section-title"><h2>Request observability</h2><small>Single worker · 5 min</small></div>
+      <p class="note" id="views-note" hidden></p>
+      <div id="views" role="group" aria-label="Observability views">
+        <button data-view="metrics" aria-pressed="true" aria-controls="metrics">Metrics</button>
+        <button data-view="logs" aria-pressed="false" aria-controls="logs">Logs</button>
+        <button data-view="traces" aria-pressed="false" aria-controls="traces">Traces</button>
+      </div>
+      <div id="metrics"></div>
+      <div id="logs" hidden>
+        <label>Filter by signal <select id="filter"><option value="">All requests</option></select></label>
+        <div id="logs-help"></div><div id="entries"></div>
+        <p class="note">Latest 40 requests · Select a row to inspect its local trace. Identifiers expire with the sample.</p>
+      </div>
+      <div id="traces" hidden>
+        <label>Request <select id="selected"></select></label>
+        <div id="trace-help"></div><div id="timeline"></div>
+        <p class="note">Elapsed time from request start. Spans can overlap. Includes up to 12 completed operations inside the API worker.</p>
+      </div>
+    </section>
+    <div class="grid">
+      <section>
+        <div class="section-title"><h2>Service response</h2><small id="frequency"></small></div>
+        <div id="services"></div>
+        <p class="note">HTTP response time · Last 30 samples · 10 s deadline</p>
+      </section>
+      <section>
+        <div class="section-title"><h2>Guest chat</h2><b id="score"></b></div>
+        <div id="cases"></div>
+        <p class="note" id="rounds"></p>
+      </section>
+      <section>
+        <div class="section-title"><h2>Application traffic</h2><small>Last 5 min</small></div>
+        <table>
+          <thead><tr><th>Operation</th><th>2xx</th><th>4xx</th><th>5xx</th><th>p95</th></tr></thead>
+          <tbody id="traffic"></tbody>
+        </table>
+        <div id="traffic-help"></div><p class="note" id="traffic-note"></p>
+      </section>
+      <section>
+        <div class="section-title"><h2>Model usage</h2><small>Reservations</small></div>
+        <div id="usage"></div><div id="usage-help"></div>
+      </section>
+    </div>
+    <section class="log">
+      <div class="section-title"><h2>Alerts &amp; recovery</h2><small>Current session</small></div>
+      <div id="events"></div><div id="events-help"></div>
+    </section>
+  </div>
+  <footer>Private operator view · Times shown in Paris · Automatic updates every 3 s</footer>
+</main>
+</body></html>

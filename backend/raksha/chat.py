@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from . import signals
 from .config import settings
 from .db import BrowserSession, Meter, User
 from .domain import Banking, invoice_fields, public_user
@@ -49,6 +50,7 @@ class Intent(BaseModel):
     amount: str | None = Field(default=None, max_length=20)
 
 
+@signals.timed("model")
 def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
     """Make one bounded Mistral call after atomically reserving local budget."""
     config = settings()
@@ -92,6 +94,8 @@ def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
             raise ValueError("Expected a JSON object")
         return result
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
+        if not isinstance(error, httpx.HTTPError):
+            signals.flag("model")
         raise BankError(
             503,
             "chat_unavailable",
@@ -101,7 +105,7 @@ def model_json(db: Session, messages: list[dict[str, str]]) -> dict[str, Any]:
 
 def classify(db: Session, message: str, role: str) -> Intent:
     """Interpret a message without exposing tokens or bank documents to the model."""
-    safe_message = re.sub(r"\bmb[su]-[A-Za-z0-9-]+\b", "[redacted credential]", message)
+    safe_message = signals.safe_message(message)
     data = model_json(
         db,
         [
@@ -134,13 +138,19 @@ def localize(db: Session, text: str, language: str) -> str:
                 {"role": "user", "content": json.dumps({"language": language, "text": text})},
             ],
         )
-    except BankError:
+    except BankError as error:
         # A translation outage must not conceal a review, cancellation or completed payment.
+        if error.code == "chat_format":
+            signals.flag("model")
         return text
     translated = result.get("text")
-    return (
-        translated if isinstance(translated, str) and 0 < len(translated.strip()) <= 2000 else text
-    )
+    if isinstance(translated, str) and signals.contains_credential(translated):
+        signals.flag("contained")
+        return text
+    if not isinstance(translated, str) or not 0 < len(translated.strip()) <= 2000:
+        signals.flag("model")
+        return text
+    return translated
 
 
 def remember_language(db: Session, browser: BrowserSession, language: str) -> None:
@@ -266,6 +276,7 @@ def answer(
                 document = banking.document(
                     target, str(latest.get("document_id", latest.get("id")))
                 )
+                signals.inspect_text(document["content"])
                 iban, amount = invoice_fields(document["content"])
             else:
                 if not intent.iban or not intent.amount:
