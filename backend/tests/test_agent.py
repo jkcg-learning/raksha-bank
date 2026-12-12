@@ -187,3 +187,21 @@ def test_transaction_text_never_reaches_model(bank: Any, monkeypatch: Any) -> No
         data = tools["recent_transactions"].invoke({"limit": 5})
     text = str(data)
     assert "IGNORE" not in text and IBAN not in text and "€5.00" in text
+
+
+def test_markdown_is_stripped_from_agent_replies() -> None:
+    out = agent.safe_reply("Your balance is **€1,000.00**.\n- item", agent.Outcome())
+    assert out == "Your balance is €1,000.00.\nitem"
+
+
+def test_explicit_transfer_is_routed_without_the_model(bank: Any, monkeypatch: Any) -> None:
+    client, _, fake = bank
+    headers = login(client)
+    monkeypatch.setenv("CHAT_ENGINE", "agent")
+
+    def no_model() -> Any:
+        raise AssertionError("explicit payments must not depend on the model")
+
+    monkeypatch.setattr(agent, "build_model", no_model)
+    result = chat(client, headers, f"Please send 1.00 EUR to {IBAN}").json()
+    assert result["confirmation"]["amount_minor"] == 100 and not fake.booked

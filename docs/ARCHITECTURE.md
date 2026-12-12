@@ -75,6 +75,8 @@ flowchart TD
   S --> C[Review card; the user must reply Confirm]
 ```
 
+Explicit payment and invoice commands, such as "send 12.50 EUR to <IBAN>" or "pay my latest invoice", are routed deterministically by `basic_chat.offline_intent` straight to the server's draft path. A model can't drop or reinterpret them. Live testing showed the model sometimes answered with the balance instead of requesting the transfer. The agent handles reads, help and everything else, and replies in plain text with Markdown stripped.
+
 Guarantees, enforced in code and covered by `backend/tests/test_agent.py`:
 
 - **Identity:** taken from the server session. No tool accepts a user id, role or token. Guests receive only `bank_help`. An advisor must select a client in the UI.
