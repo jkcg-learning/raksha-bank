@@ -1,0 +1,20 @@
+name: Bug report
+description: Report a reproducible problem without sensitive data.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "For vulnerabilities, use the repository's Security tab and private reporting form. Never post tokens or private user data here."
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the affected commit or version and sanitized inputs.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
