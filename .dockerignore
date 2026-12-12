@@ -1,10 +1,11 @@
 .git
-.github
-.claude
-docs
 .env
 .env.*
 private
+.github
+.claude
+.genesis/security-reports
+docs
 .venv
 **/.venv
 **/*.tsbuildinfo

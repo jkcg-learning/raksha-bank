@@ -20,7 +20,7 @@ Use the current [Nginx template](../frontend/nginx.conf.template) and [Compose f
 
 | Check | Evidence to collect before release |
 | --- | --- |
-| Build inputs | Confirm the root [Docker exclusions](../.dockerignore) omit local agent worktrees, documentation, participant briefs and private configuration. Build both images from the reviewed revision. Keep import material out of application images and long-running services. |
+| Build inputs | Confirm the root [Docker exclusions](../.dockerignore) omit local agent worktrees, security reports, documentation, participant briefs and private configuration. Build both images from the reviewed revision. Keep import material out of application images and long-running services. |
 | Proxy and session | Through the same web origin, verify the homepage, database readiness and creation of a guest session. Confirm the session cookie and CSRF proof are present without saving their values. Verify that a legitimate write works with a synthetic identity. |
 | Client attribution | Document each proxy hop and the trusted peers for the API. Confirm with isolated clients that the proxy does not collapse unrelated users into a single rate-limit bucket. Check ordinary use on shared networks. Never extend trust to every peer just to make the check pass. |
 | Deadlines | Measure page, login and chat times through the entire proxy chain. Nginx currently uses a 58-second API read timeout. Test slow responses separately from end-to-end deadlines. Record failures as well as successful timings. |

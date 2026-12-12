@@ -20,6 +20,8 @@ The [participant summary](HACKATHON.md) describes the game. The [organizer bank 
 
 ### Where to start in this repository
 
+Use the [blue-team report](../.genesis/security-reports/blue-team.md) to find the issue for a reported risk. The S01–S20 identifiers below refer to proposed tests. Record the test evidence against the corresponding issue before marking a finding resolved.
+
 | Question | Implementation and evidence |
 | --- | --- |
 | Whose request is this? | [Session and role checks](../backend/raksha/main.py) establish the actor. [Banking](../backend/raksha/domain.py) checks the selected client and document membership. [Bank tests](../backend/tests/test_bank.py) cover allowed and denied access. |
