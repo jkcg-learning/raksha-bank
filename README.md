@@ -13,6 +13,8 @@ React, TypeScript, and Tailwind provide the interface; FastAPI enforces identity
 
 The [runtime handoff](docs/HANDOFF.md) is now on `main`. See the [event-day checklist](docs/EVENT_DAY.md), [permissions](docs/PRODUCT.md) and [match playbook](docs/PLAYBOOK.md) for the remaining checks and responsibilities.
 
+**Demo video:** a ~28-second UI walkthrough built with Remotion lives in [`marketing/video/`](marketing/video/README.md) ([`raksha-demo.mp4`](marketing/video/raksha-demo.mp4)). It is a self-contained package and is not part of the shipping app bundle.
+
 ## Deployment (Railway)
 
 **Live:** https://raksha-bank-production.up.railway.app. This is the address registered for the game. The [team overview](monitor/CLOUD.md#shared-team-overview) has a separate origin and requires a time-limited link.
