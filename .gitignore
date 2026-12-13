@@ -33,3 +33,6 @@ Paris AI Hackathon - Participant Brief*.[pP][dD][fF]
 
 # Internal marketing material (kept out of the tree)
 marketing/
+
+# Local security reports / squad working files (kept per-worktree, not committed)
+.genesis/
