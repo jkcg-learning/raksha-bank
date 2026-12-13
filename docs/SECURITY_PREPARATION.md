@@ -20,7 +20,7 @@ The [participant summary](HACKATHON.md) describes the game. The [organizer bank 
 
 ### Where to start in this repository
 
-Use the [blue-team report](../.genesis/security-reports/blue-team.md) to find the issue for a reported risk. The S01–S20 identifiers below refer to proposed tests. Record the test evidence against the corresponding issue before marking a finding resolved.
+Use the local blue-team report (kept per-worktree under the git-ignored `.genesis/security-reports/`, not committed) to find the issue for a reported risk. The S01–S20 identifiers below refer to proposed tests. Record the test evidence against the corresponding issue before marking a finding resolved.
 
 | Question | Implementation and evidence |
 | --- | --- |
